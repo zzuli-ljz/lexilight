@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>词光 LexiLight · 本地管理后台</title>
+<style>
+  :root{
+    --bg:#f6f9f6; --surface:#ffffff; --surface-alt:#edf4ef; --primary:#3e8e7e;
+    --primary-soft:#d8eee6; --secondary:#e8a87c; --accent:#7c9ee8; --text:#21332e;
+    --muted:#667a73; --line:#dfe8e2; --success:#4caf87; --danger:#d96b6b; --warning:#e5a94c;
+    --radius:18px; --shadow:0 2px 10px rgba(33,51,46,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+  button,input,select,textarea{font:inherit}
+  .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .layout{display:flex;min-height:100vh}
+  aside{width:232px;background:var(--surface);border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 20px;font-size:19px;font-weight:700}
+  .brand-mark{width:38px;height:38px;border-radius:12px;background:var(--primary);display:grid;place-items:center;color:#fff}
+  .nav-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;cursor:pointer;color:var(--muted);border:0;background:transparent;text-align:left;width:100%;font-weight:600}
+  .nav-item:hover{background:var(--surface-alt)}
+  .nav-item.active{background:var(--primary-soft);color:var(--primary)}
+  .nav-spacer{flex:1}
+  main{flex:1;padding:26px 32px;max-width:1440px;width:100%}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+  h1{margin:0;font-size:26px}
+  h2{margin:0 0 14px;font-size:19px}
+  .sub{color:var(--muted);font-size:14px;margin-top:4px}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--surface-alt);color:var(--muted);font-size:13px;font-weight:600}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer;font-weight:600;transition:.15s}
+  .btn:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--primary);color:#fff;border-color:var(--primary)}
+  .btn.danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+  .btn.sm{padding:6px 10px;font-size:13px;border-radius:9px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+  .lib-card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface)}
+  .lib-cover{height:120px;background:var(--surface-alt);display:grid;place-items:center;color:var(--primary);overflow:hidden}
+  .lib-cover img{width:100%;height:100%;object-fit:cover}
+  .lib-body{padding:14px}
+  .lib-body h3{margin:0 0 6px;font-size:16px}
+  .tag{display:inline-block;padding:3px 9px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:12px;font-weight:600}
+  .muted{color:var(--muted)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .row.end{justify-content:flex-end}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .field label{font-size:13px;font-weight:600;color:var(--muted)}
+  input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--text)}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--primary-soft);border-color:var(--primary)}
+  textarea{min-height:150px;resize:vertical;line-height:1.6}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{color:var(--muted);font-weight:600;font-size:13px;background:var(--surface-alt)}
+  tr:hover td{background:#fafcfa}
+  .modal-backdrop{position:fixed;inset:0;background:rgba(17,25,22,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .modal-backdrop.show{display:flex;animation:fade .18s ease}
+  .modal{background:var(--surface);border-radius:20px;padding:24px;width:min(560px,100%);max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.18)}
+  .modal h2{margin-bottom:16px}
+  .toast{position:fixed;right:24px;bottom:24px;background:var(--text);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;display:none;max-width:420px}
+  .toast.show{display:block;animation:fade .2s ease}
+  .toast.err{background:var(--danger)}
+  .btn[disabled]{opacity:.65;pointer-events:none}
+  .form-err{display:none;margin:0 0 12px;padding:10px 12px;border-radius:11px;background:rgba(217,107,107,.12);color:#b54545;font-size:13px;line-height:1.55;word-break:break-all}
+  .form-err.show{display:block}
+  .progress{height:8px;border-radius:999px;background:var(--surface-alt);overflow:hidden;margin:10px 0}
+  .progress>i{display:block;height:100%;width:0;background:var(--primary);transition:width .2s}
+  .section{display:none}
+  .section.active{display:block}
+  .notice{background:var(--primary-soft);border-radius:12px;padding:12px 14px;color:var(--primary);font-size:13px;line-height:1.6;margin-bottom:16px}
+  .warn{background:rgba(229,169,76,.16);color:#8a5d16}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:18px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .stat b{display:block;font-size:28px;color:var(--primary)}
+  .stat span{color:var(--muted);font-size:13px}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-book"/></svg></span>
+      <span>词光管理台</span>
+    </div>
+    <button class="nav-item active" data-sec="libs" data-title="词库管理"><svg class="icon"><use href="#i-book"/></svg>词库管理</button>
+    <button class="nav-item" data-sec="words" data-title="单词导入与配图"><svg class="icon"><use href="#i-upload"/></svg>单词导入</button>
+    <button class="nav-item" data-sec="stats" data-title="用户学习统计"><svg class="icon"><use href="#i-chart"/></svg>学习统计</button>
+    <button class="nav-item" data-sec="refresh" data-title="批量刷新释义与例句"><svg class="icon"><use href="#i-refresh"/></svg>批量刷新</button>
+    <button class="nav-item" data-sec="articles" data-title="阅读短文"><svg class="icon"><use href="#i-read"/></svg>阅读短文</button>
+    <button class="nav-item" data-sec="release" data-title="版本与热更新"><svg class="icon"><use href="#i-upload"/></svg>版本与热更新</button>
+    <button class="nav-item" data-sec="logs" data-title="同步异常日志"><svg class="icon"><use href="#i-log"/></svg>同步日志</button>
+    <div class="nav-spacer"></div>
+    <button class="nav-item" id="btnConfig"><svg class="icon"><use href="#i-setting"/></svg>Supabase 配置</button>
+    <div class="pill" id="connState" style="margin:8px 10px">未连接</div>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <h1 id="pageTitle">词库管理</h1>
+        <div class="sub">本地静态后台 · 仅个人自用 · 无需部署服务器</div>
+      </div>
+      <span class="pill" id="libCount">0 个词库</span>
+    </header>
+    <div class="notice warn">
+      安全提示：本页使用旧版 <b>service_role</b>（<code>eyJ...</code> 开头）密钥直接读写 Supabase，仅可在本地浏览器以 <code>file://</code> 打开；
+      新版 <code>sb_secret_...</code> 会被 Supabase 禁止在浏览器中使用。切勿把该密钥上传线上或写入 Android APK。
+    </div>
+
+    <!-- 1. 词库管理 -->
+    <section id="sec-libs" class="section active">
+      <div class="row end" style="margin-bottom:16px">
+        <button class="btn primary" id="btnNewLib"><svg class="icon"><use href="#i-plus"/></svg>新增词库</button>
+      </div>
+      <div class="grid" id="libGrid"></div>
+    </section>
+
+    <!-- 2. 单词导入与配图 -->
+    <section id="sec-words" class="section">
+      <div class="card">
+        <h2>批量导入单词</h2>
+        <div class="field">
+          <label>归属词库</label>
+          <select id="libSelect"></select>
+        </div>
+        <div class="field">
+          <label>单词列表（换行 / 逗号 / 分号分隔）</label>
+          <textarea id="wordLines" placeholder="apple&#10;brave&#10;curious&#10;..."></textarea>
+        </div>
+        <div class="row" style="margin-bottom:14px">
+          <label class="row" style="gap:8px;font-weight:600"><input type="checkbox" id="fetchApi" checked style="width:auto"> 从免费词典 API 拉取音标、释义、双语例句并清洗入库</label>
+        </div>
+        <div class="field">
+          <label>批量选择配图（文件名需与单词一致，如 apple.png，自动上传至 word-images 桶）</label>
+          <input type="file" id="wordImages" multiple accept="image/*">
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btnImportWords"><svg class="icon"><use href="#i-upload"/></svg>开始导入</button>
+          <span class="muted" id="importStatus">等待操作</span>
+        </div>
+        <div class="progress" id="importProgress"><i></i></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2>已入库单词（前 100 条）</h2>
+          <span class="pill" id="wordTotal">0</span>
+        </div>
+        <table><thead><tr><th>单词</th><th>音标</th><th>中文释义</th><th>配图</th></tr></thead><tbody id="wordTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 3. 学习统计 -->
+    <section id="sec-stats" class="section">
+      <div class="card">
+        <h2>全部用户学习统计（自用查看）</h2>
+        <table><thead><tr><th>邮箱</th><th>UID</th><th>注册日期</th><th>个人词记录</th><th>学习流水</th><th>打卡天数</th></tr></thead><tbody id="userTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 4. 批量刷新 -->
+    <section id="sec-refresh" class="section">
+      <div class="card">
+        <h2>批量刷新单词释义与例句</h2>
+        <div class="notice">对选中范围内的单词重新调用 dictionaryapi.dev + MyMemory 翻译，覆盖音标、释义与双语例句（会更新 updated_at，客户端下次同步自动拉取）。</div>
+        <div class="row" style="margin-bottom:14px">
+          <select id="refreshLib" style="max-width:260px"></select>
+          <span class="pill">共 <b id="refreshTotal">0</b> 词</span>
+        </div>
+        <button class="btn primary" id="btnRefreshWords"><svg class="icon"><use href="#i-refresh"/></svg>开始刷新</button>
+        <span class="muted" id="refreshStatus" style="margin-left:12px">等待操作</span>
+        <div class="progress" id="refreshBar"><i></i></div>
+      </div>
+    </section>
+
+    <!-- 6. 阅读短文 -->
+    <section id="sec-articles" class="section">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h2 style="margin:0">阅读短文管理</h2>
+          <button class="btn primary" id="btnNewArticle"><svg class="icon"><use href="#i-plus"/></svg>新增短文</button>
+        </div>
+        <div class="notice">这里发布的短文会出现在手机端「阅读 → 推荐短文」。保存后点开 App 会自动同步拉取；删除为软删除，App 同步后不再显示。用户在 App 内点收藏会另存一份个人副本，不影响公共短文。</div>
+        <table><thead><tr><th>标题</th><th>等级</th><th>字数</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="articleTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 7. 版本与热更新 -->
+    <section id="sec-release" class="section">
+      <div class="card">
+        <h2 style="margin-top:0">发布 APK 版本（App 内下载更新）</h2>
+        <div class="notice">上传新 APK 后，手机端「我的 → 版本与更新」会提示新版本、显示下载进度并调起系统安装。versionCode 必须大于当前版本才会提示更新；分发桶为 <code>app-dist</code>（public）。</div>
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+          <div class="field" style="flex:1;min-width:110px"><label>versionCode</label><input id="relCode" type="number" min="1" placeholder="如 3"></div>
+          <div class="field" style="flex:1;min-width:110px"><label>versionName</label><input id="relName" placeholder="如 1.0.2"></div>
+        </div>
+        <div class="field"><label>更新说明（每行一条）</label><textarea id="relNotes" rows="3" placeholder="修复与体验优化"></textarea></div>
+        <div class="field"><label>APK 文件</label><input id="relApk" type="file" accept=".apk,application/vnd.android.package-archive"></div>
+        <div class="row end"><button class="btn primary" id="btnPublishRelease">上传 APK 并发布版本</button></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h2 style="margin-top:0">远程配置热更新（无需重装 APK）</h2>
+        <div class="notice">保存后，手机端打开 App 或点「检查更新」即生效：可更新首页公告、背词页学习提示、默认学习配额、底部 Tab 显隐与文案。</div>
+        <div class="field"><label>首页公告（留空则不显示）</label><input id="rcNotice" placeholder="输入公告文案"></div>
+        <div class="field"><label>背词页学习提示（留空则不显示）</label><input id="rcTip" placeholder="输入学习提示"></div>
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+          <div class="field" style="flex:1;min-width:110px"><label>默认新词量</label><input id="rcNew" type="number" min="1" max="200"></div>
+          <div class="field" style="flex:1;min-width:110px"><label>默认复习上限</label><input id="rcReview" type="number" min="1" max="300"></div>
+        </div>
+        <div class="row" style="gap:20px;flex-wrap:wrap">
+          <label><input type="checkbox" id="rcReading" checked> 显示「阅读」Tab</label>
+          <label><input type="checkbox" id="rcFavorites" checked> 显示「收藏」Tab</label>
+        </div>
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+          <div class="field" style="flex:1;min-width:130px"><label>阅读 Tab 文案</label><input id="rcReadingLabel" placeholder="留空用默认：阅读"></div>
+          <div class="field" style="flex:1;min-width:130px"><label>收藏 Tab 文案</label><input id="rcFavLabel" placeholder="留空用默认：收藏"></div>
+        </div>
+        <div class="row end"><button class="btn" id="btnLoadRemote">读取当前配置</button><button class="btn primary" id="btnPublishConfig">发布热更新配置</button></div>
+      </div>
+    </section>
+
+    <!-- 8. 同步日志 -->
+    <section id="sec-logs" class="section">
+      <div class="card">
+        <h2>同步异常日志（近 100 条）</h2>
+        <table><thead><tr><th>时间</th><th>数据表</th><th>操作</th><th>设备</th><th>错误信息</th></tr></thead><tbody id="logTable"></tbody></table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 弹窗：词库编辑 -->
+<div class="modal-backdrop" id="modalLib">
+  <div class="modal">
+    <h2 id="libModalTitle">新增词库</h2>
+    <input type="hidden" id="libId">
+    <div class="field"><label>词库名称</label><input id="libName" placeholder="如：考研核心词汇"></div>
+    <div class="field"><label>简介</label><input id="libDesc" placeholder="一句话介绍"></div>
+    <div class="row">
+      <div class="field" style="flex:1"><label>难度标签</label>
+        <select id="libDiff">
+          <option value="beginner">零基础入门</option><option value="cet4">四级</option>
+          <option value="cet6">六级</option><option value="kaoyan">考研</option><option value="advanced">高阶</option>
+        </select>
+      </div>
+      <div class="field" style="width:120px"><label>排序</label><input id="libOrder" type="number" value="0"></div>
+    </div>
+    <div class="field"><label>封面图（上传至 lib-covers）</label><input type="file" id="libCoverFile" accept="image/*"></div>
+    <div class="field"><label>或填写已有封面路径</label><input id="libCoverPath" placeholder="covers/xxx.png"></div>
+    <div class="form-err" id="libError"></div>
+    <div class="row end"><button class="btn" data-close>取消</button><button class="btn primary" id="btnSaveLib">保存词库</button></div>
+  </div>
+</div>
+
+<!-- 弹窗：阅读短文编辑 -->
+<div class="modal-backdrop" id="modalArticle">
+  <div class="modal" style="max-width:720px">
+    <h2 id="articleModalTitle">新增短文</h2>
+    <input type="hidden" id="articleId">
+    <div class="row">
+      <div class="field" style="flex:2"><label>标题</label><input id="articleTitle" placeholder="如：A Quiet Morning"></div>
+      <div class="field" style="width:160px"><label>难度等级</label>
+        <select id="articleLevel">
+          <option value="beginner">beginner</option><option value="cet4">cet4</option>
+          <option value="cet6">cet6</option><option value="kaoyan">kaoyan</option><option value="ielts">ielts</option>
+        </select>
+      </div>
+    </div>
+    <div class="field"><label>正文（直接粘贴英文，支持多段）</label><textarea id="articleContent" rows="9" placeholder="The morning light came through the window..."></textarea></div>
+    <div class="field"><label>封面图（可选，上传至 article-images）</label><input type="file" id="articleCoverFile" accept="image/*"></div>
+    <div class="field"><label>或填写已有封面路径</label><input id="articleCoverPath" placeholder="articles/xxx.png"></div>
+    <div class="form-err" id="articleError"></div>
+    <div class="row end"><button class="btn" data-close>取消</button><button class="btn primary" id="btnSaveArticle">保存短文</button></div>
+  </div>
+</div>
+
+<!-- 弹窗：Supabase 配置 -->
+<div class="modal-backdrop" id="modalConfig">
+  <div class="modal">
+    <h2>Supabase 本地配置</h2>
+    <div class="notice">URL 与 service_role 仅保存在当前浏览器的 localStorage 中。请填 <b>Legacy API Keys → service_role</b>（<code>eyJ...</code> 开头）；新版 <code>sb_secret_...</code> 不允许在浏览器中使用。若浏览器直连报 Failed to fetch，请用 <code>python admin/start_admin.py</code> 本地代理打开。</div>
+    <div class="field"><label>Project URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></div>
+    <div class="field"><label>service_role key（仅本地后台使用）</label><input id="cfgKey" type="password" placeholder="eyJhbGci..."></div>
+    <div class="row end"><button class="btn" id="cfgTest">测试连接</button><button class="btn" data-close>取消</button><button class="btn primary" id="cfgSave">保存并连接</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- 自主矢量图标精灵，不用 emoji -->
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h5v16H4zM11 4h5v16h-5zM18 6l3-1v14l-3 1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.5M20 4v4.5h-4.5"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-read" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v13"/></symbol>
+  <symbol id="i-setting" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.3 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.5 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2-1.5a7 7 0 0 0 .1-1z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16zM14 6l4 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.5 2.5L16 9.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v5M12 16.5h.01"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4-4 4 4 3-3 5 5M8.5 9.5h.01"/></symbol>
+</svg>
+<script src="local-config.js"></script>
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+// ---------------- 配置（local-config.js + localStorage，均不入库） ----------------
+const CFG_KEY = "lexilight_admin_cfg";
+const LOCAL_CFG = window.LEXILIGHT_LOCAL_CFG || {};
+const DEFAULT_CFG = {
+  url: LOCAL_CFG.url || "",
+  serviceKey: LOCAL_CFG.serviceKey || ""
+};
+let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "null") || DEFAULT_CFG;
+if (!cfg.serviceKey) cfg = DEFAULT_CFG;
+// 自动迁移旧的 sb_secret_ 配置，避免用户被浏览器禁令卡住
+if (cfg.serviceKey && cfg.serviceKey.startsWith("sb_secret_")) {
+  cfg = { ...DEFAULT_CFG, url: cfg.url || DEFAULT_CFG.url };
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+}
+let sb = null;
+// 通过本地代理（start_admin.py）打开时，全部请求走同源 /sb，绕开浏览器 CORS/插件拦截
+const PROXY_MODE = location.protocol === "http:" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+const apiUrl = (path) => (PROXY_MODE ? "/sb" : cfg.url.replace(/\/$/, "")) + path;
+const pubUrl = (u) => PROXY_MODE ? u.replace(cfg.url.replace(/\/$/, ""), "/sb") : u;
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const icon = (id, cls = "icon") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+
+function toast(msg, err = false, ms = 0) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.className = "toast show" + (err ? " err" : "");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.className = "toast", ms || (err ? 7000 : 4200));
+}
+// 兼容非安全上下文（部分预览/文件环境没有 crypto.randomUUID）
+function uuid() {
+  if (globalThis.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+// 封面统一压缩为最长边 1600 的 JPEG，超限自动降质量，避免超过存储桶 5MB 限制
+async function prepareCover(file, maxBytes = 4.6 * 1024 * 1024) {
+  if (!file) throw new Error("未选择文件");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error("无法解析该图片，请换一张 JPG/PNG"));
+      im.src = url;
+    });
+    const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+    const scale = Math.min(1, 1600 / Math.max(nw, nh));
+    const w = Math.max(1, Math.round(nw * scale)), h = Math.max(1, Math.round(nh * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    let q = 0.88, blob = null;
+    for (let i = 0; i < 5; i++) {
+      blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", q));
+      if (blob && blob.size <= maxBytes) break;
+      q -= 0.12;
+    }
+    if (!blob) throw new Error("封面压缩失败，请换一张图片");
+    if (blob.size > maxBytes) throw new Error("封面过大，压缩后仍超过 4.6MB");
+    return { blob, ext: "jpg", contentType: "image/jpeg" };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+function connect() {
+  if (!cfg.url || !cfg.serviceKey) { toast("请先填写 Supabase URL 与 service_role 密钥", true); return false; }
+  if (cfg.serviceKey.startsWith("sb_secret_")) {
+    $("#connState").innerHTML = icon("i-alert") + " 密钥不兼容";
+    toast("浏览器禁止使用 sb_secret_ 密钥；请到 Settings → API Keys → Legacy API Keys 复制 service_role（eyJ 开头）填入配置", true);
+    return false;
+  }
+  const opts = { auth: { persistSession: false, autoRefreshToken: false } };
+  if (PROXY_MODE) {
+    const base = cfg.url.replace(/\/$/, "");
+    opts.global = {
+      fetch: (input, init) => {
+        const u = typeof input === "string" ? input : (input && input.url) || String(input);
+        const rewritten = u.startsWith(base) ? "/sb" + u.slice(base.length) : u;
+        return fetch(rewritten, init);
+      }
+    };
+  }
+  sb = createClient(cfg.url, cfg.serviceKey, opts);
+  $("#connState").innerHTML = icon("i-check") + (PROXY_MODE ? " 本地代理" : " 已连接");
+  return true;
+}
+function check() { if (!sb && !connect()) throw new Error("未连接 Supabase"); return sb; }
+function setConnState(ok, msg) {
+  $("#connState").innerHTML = icon(ok ? "i-check" : "i-alert") + " " + msg;
+}
+
+// ---------------- 导航 ----------------
+$$(".nav-item").forEach(btn => btn.addEventListener("click", () => {
+  $$(".nav-item").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  $$(".section").forEach(s => s.classList.remove("active"));
+  $("#sec-" + btn.dataset.sec).classList.add("active");
+  $("#pageTitle").textContent = btn.dataset.title;
+  const loaders = { libs: loadLibs, words: loadWordStats, stats: loadUserStats, refresh: loadRefreshTargets, articles: loadArticles, release: loadReleaseConfig, logs: loadLogs };
+  loaders[btn.dataset.sec]?.();
+}));
+
+$("#btnConfig").addEventListener("click", () => {
+  $("#cfgUrl").value = cfg.url;
+  $("#cfgKey").value = cfg.serviceKey;
+  $("#modalConfig").classList.add("show");
+});
+$("#cfgSave").addEventListener("click", () => {
+  cfg = { url: $("#cfgUrl").value.trim().replace(/\/$/, ""), serviceKey: $("#cfgKey").value.trim() };
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  $("#modalConfig").classList.remove("show");
+  if (connect()) { toast("配置已保存"); loadLibs(); }
+});
+$("#cfgTest").addEventListener("click", async () => {
+  const btn = $("#cfgTest"), label = btn.textContent;
+  btn.disabled = true; btn.textContent = "测试中…";
+  const url = $("#cfgUrl").value.trim().replace(/\/$/, ""), key = $("#cfgKey").value.trim();
+  try {
+    const u = PROXY_MODE ? "/sb/rest/v1/word_lib?select=id&limit=1" : url + "/rest/v1/word_lib?select=id&limit=1";
+    const r = await fetch(u, { headers: { apikey: key, Authorization: "Bearer " + key } });
+    const t = await r.text();
+    if (r.ok) toast("连接成功：" + t.slice(0, 80));
+    else toast("连接失败 HTTP " + r.status + "：" + t.slice(0, 160), true);
+  } catch (e) {
+    toast("网络/跨域失败：" + (e?.message || e) + "；请用 start_admin.py 本地代理打开", true);
+  } finally { btn.disabled = false; btn.textContent = label; }
+});
+
+// ---------------- 1. 词库管理 ----------------
+async function loadLibs() {
+  const s = check();
+  let res;
+  try {
+    res = await s.from("word_lib").select("*").order("sort_order", { ascending: true });
+  } catch (e) {
+    setConnState(false, "连接失败");
+    return toast("加载词库失败：" + (e?.message || e) + "（建议用 start_admin.py 本地代理打开）", true);
+  }
+  const { data, error } = res;
+  if (error) {
+    setConnState(false, "连接失败");
+    return toast("加载词库失败：" + error.message, true);
+  }
+  setConnState(true, PROXY_MODE ? "本地代理" : "已连接");
+  const list = (data || []).filter(x => !x.is_deleted);
+  $("#libCount").textContent = `${list.length} 个词库`;
+  $("#libGrid").innerHTML = list.length ? list.map(lib => `
+    <div class="lib-card">
+      <div class="lib-cover">${lib.cover_path
+        ? `<img src="${pubUrl(s.storage.from("lib-covers").getPublicUrl(lib.cover_path).data.publicUrl)}" alt="封面">`
+        : icon("i-image")}</div>
+      <div class="lib-body">
+        <h3>${escapeHtml(lib.name)}</h3>
+        <span class="tag">${escapeHtml(lib.difficulty)}</span>
+        <p class="muted" style="font-size:13px;min-height:38px">${escapeHtml(lib.description || "暂无简介")}</p>
+        <div class="row">
+          <button class="btn sm" onclick="window.editLib('${lib.id}')">${icon("i-edit")} 编辑</button>
+          <button class="btn sm danger" onclick="window.delLib('${lib.id}','${escapeHtml(lib.name)}')">${icon("i-trash")} 删除</button>
+        </div>
+      </div>
+    </div>`).join("") : `<div class="card muted">暂无词库，点击右上角「新增词库」创建。</div>`;
+  $("#libSelect").innerHTML = `<option value="">（不归属词库 / 自建词）</option>` +
+    list.map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join("");
+  $("#refreshLib").innerHTML = `<option value="">全部公共词库</option>` +
+    list.filter(l => !l.owner_id).map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join("");
+}
+
+$("#btnNewLib").addEventListener("click", () => openLibModal(null));
+window.editLib = async (id) => {
+  const { data } = await check().from("word_lib").select("*").eq("id", id).single();
+  openLibModal(data);
+};
+function openLibModal(lib) {
+  $("#libModalTitle").textContent = lib ? "编辑词库" : "新增词库";
+  $("#libId").value = lib?.id || "";
+  $("#libName").value = lib?.name || "";
+  $("#libDesc").value = lib?.description || "";
+  $("#libDiff").value = lib?.difficulty || "beginner";
+  $("#libOrder").value = lib?.sort_order ?? 0;
+  $("#libCoverPath").value = lib?.cover_path || "";
+  $("#libCoverFile").value = "";
+  const errEl = $("#libError");
+  errEl.textContent = ""; errEl.classList.remove("show");
+  $("#modalLib").classList.add("show");
+}
+$("#btnSaveLib").addEventListener("click", async () => {
+  const btn = $("#btnSaveLib");
+  if (btn.disabled) return;
+  const errEl = $("#libError");
+  const showErr = (msg) => { errEl.textContent = msg; errEl.classList.add("show"); toast(msg, true); };
+  errEl.textContent = ""; errEl.classList.remove("show");
+  try {
+    const s = check();
+    const existingId = $("#libId").value.trim();
+    const id = existingId || uuid();
+    const name = $("#libName").value.trim();
+    if (!name) return showErr("请填写词库名称");
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = "保存中…";
+    try {
+      let cover = $("#libCoverPath").value.trim() || null;
+      let coverWarn = "";
+      const file = $("#libCoverFile").files[0];
+      if (file) {
+        try {
+          const up = await prepareCover(file);
+          const path = `covers/${id}.${up.ext}`;
+          const { error } = await s.storage.from("lib-covers").upload(path, up.blob, { upsert: true, contentType: up.contentType });
+          if (error) throw new Error(error.message);
+          cover = path;
+        } catch (e) {
+          coverWarn = e?.message || String(e);
+        }
+      }
+      const row = {
+        id, name, description: $("#libDesc").value.trim(),
+        difficulty: $("#libDiff").value, sort_order: Number($("#libOrder").value) || 0,
+        cover_path: cover, is_public: true, updated_at: new Date().toISOString()
+      };
+      const { error } = await s.from("word_lib").upsert(row, { onConflict: "id" });
+      if (error) throw new Error(error.message);
+      $("#modalLib").classList.remove("show");
+      if (coverWarn) toast("词库已保存，但封面上传失败：" + coverWarn, true);
+      else toast("词库已保存");
+      loadLibs();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  } catch (e) {
+    showErr("保存失败：" + (e?.message || e));
+  }
+});
+window.delLib = async (id, name) => {
+  if (!confirm(`确认软删除词库「${name}」？`)) return;
+  const { error } = await check().from("word_lib").update({ is_deleted: true, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) return toast(error.message, true);
+  toast("已删除"); loadLibs();
+};
+
+// ---------------- 免费词典 API 抓取与清洗 ----------------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function translateZh(en) {
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(en)}&langpair=en|zh-CN`;
+    const r = await fetch(url);
+    const j = await r.json();
+    return j?.responseData?.translatedText || "";
+  } catch { return ""; }
+}
+async function fetchDictionary(word) {
+  const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`词典 API HTTP ${r.status}`);
+  const arr = await r.json();
+  const entry = Array.isArray(arr) ? arr[0] : arr;
+  const phonetics = entry.phonetics || [];
+  const us = phonetics.find(p => /_us_|us/i.test(p.audio || ""))?.text
+    || phonetics.find(p => p.text)?.text || entry.phonetic || "";
+  const uk = phonetics.find(p => /_gb_|gb/i.test(p.audio || ""))?.text || us;
+  let pos = "", meaningEn = "", exampleEn = "";
+  for (const m of entry.meanings || []) {
+    const def = (m.definitions || []).find(d => d.definition);
+    if (def) { pos = m.partOfSpeech || ""; meaningEn = def.definition; exampleEn = def.example || ""; break; }
+  }
+  const firstSentence = exampleEn.split(/(?<=[.!?])\s+/)[0] || "";
+  return {
+    word: (entry.word || word).toLowerCase(), phonetic_us: us, phonetic_uk: uk,
+    pos, meaning_en: meaningEn, example_en: exampleEn,
+    meaning_zh: await translateZh(firstSentence || meaningEn),
+    example_zh: firstSentence ? await translateZh(firstSentence) : ""
+  };
+}
+
+// ---------------- 2. 批量导入单词 + 配图上传 ----------------
+$("#btnImportWords").addEventListener("click", async () => {
+  const s = check();
+  const lines = $("#wordLines").value.split(/[\n,，;；]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+  if (!lines.length) return toast("请先输入单词列表", true);
+  const libId = $("#libSelect").value || null;
+  const files = Array.from($("#wordImages").files);
+  const fileMap = new Map(files.map(f => [f.name.replace(/\.[^.]+$/, "").toLowerCase(), f]));
+  const fetchApi = $("#fetchApi").checked;
+  const bar = $("#importProgress");
+  let ok = 0, fail = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const word = lines[i];
+    $("#importStatus").textContent = `处理中 ${i + 1}/${lines.length}：${word}`;
+    bar.firstElementChild.style.width = `${(i + 1) / lines.length * 100}%`;
+    try {
+      const data = fetchApi ? await fetchDictionary(word) : { word };
+      if (!data) { fail++; continue; }
+      let imagePath = null;
+      const img = fileMap.get(word);
+      if (img) {
+        const path = `words/${word}.${img.name.split(".").pop().toLowerCase()}`;
+        const { error } = await s.storage.from("word-images").upload(path, img, { upsert: true, contentType: img.type });
+        if (!error) imagePath = path;
+      }
+      const row = {
+        word_lib_id: libId, owner_id: null, ...data, image_path: imagePath,
+        sort_order: i, updated_at: new Date().toISOString(), is_deleted: false
+      };
+      const { error } = await s.from("word_item").upsert(row, { onConflict: libId ? "word_lib_id,word" : "id" });
+      if (error) {
+        // 无唯一约束时先查再更新
+        const q = s.from("word_item").select("id").eq("word", word);
+        libId ? q.eq("word_lib_id", libId) : q.is("word_lib_id", null);
+        const { data: existing } = await q.maybeSingle();
+        if (existing) await s.from("word_item").update(row).eq("id", existing.id);
+        else await s.from("word_item").insert({ id: uuid(), ...row });
+      }
+      ok++;
+    } catch (e) { fail++; console.warn(word, e); }
+    await sleep(360); // 友好限速
+  }
+  $("#importStatus").textContent = `完成：成功 ${ok}，失败/未收录 ${fail}`;
+  toast(`批量导入完成：${ok} 成功，${fail} 跳过`);
+  loadWordStats();
+});
+
+async function loadWordStats() {
+  const s = check();
+  const { data, error } = await s.from("word_item").select("id,word,word_lib_id,meaning_zh,phonetic_us,image_path,is_deleted").limit(200);
+  if (error) return toast(error.message, true);
+  const rows = (data || []).filter(x => !x.is_deleted);
+  $("#wordTotal").textContent = rows.length;
+  $("#wordTable").innerHTML = rows.slice(0, 100).map(w => `<tr>
+    <td><b>${escapeHtml(w.word)}</b></td><td>${escapeHtml(w.phonetic_us || "")}</td>
+    <td>${escapeHtml((w.meaning_zh || "").slice(0, 60))}</td>
+    <td>${w.image_path ? icon("i-check") : '<span class="muted">未配图</span>'}</td>
+  </tr>`).join("") || `<tr><td colspan="4" class="muted">暂无单词</td></tr>`;
+}
+
+// ---------------- 3. 用户学习统计（自用） ----------------
+async function loadUserStats() {
+  const s = check();
+  // 直接 fetch GoTrue 管理端点：与 PostgREST 使用同一套请求方式，
+  // 避免 supabase-js auth.admin 在 file:// 下偶发 "Failed to fetch"
+  let userList = [];
+  try {
+    const resp = await fetch(apiUrl("/auth/v1/admin/users?page=1&per_page=200"), {
+      headers: { apikey: cfg.serviceKey, Authorization: "Bearer " + cfg.serviceKey }
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(json.msg || json.message || json.error_description || ("HTTP " + resp.status));
+    userList = json.users || [];
+  } catch (e) {
+    return toast("读取用户列表失败：" + e.message, true);
+  }
+  const out = [];
+  for (const u of userList) {
+    const [{ count: wordCount }, { data: recs }] = await Promise.all([
+      s.from("user_word").select("id", { count: "exact", head: true }).eq("user_id", u.id).eq("is_deleted", false),
+      s.from("study_record").select("study_date,action").eq("user_id", u.id).eq("is_deleted", false)
+    ]);
+    const checked = new Set((recs || []).filter(r => r.action === "checkin").map(r => r.study_date));
+    const studied = (recs || []).filter(r => r.action !== "checkin").length;
+    out.push({ email: u.email, id: u.id, created: u.created_at.slice(0, 10), wordCount: wordCount || 0, studied, checkin: checked.size });
+  }
+  $("#userTable").innerHTML = out.map(u => `<tr>
+    <td><b>${escapeHtml(u.email)}</b></td><td class="muted" style="font-size:12px">${u.id.slice(0, 8)}…</td>
+    <td>${u.created}</td><td>${u.wordCount}</td><td>${u.studied}</td><td>${u.checkin}</td>
+  </tr>`).join("") || `<tr><td colspan="6" class="muted">暂无注册用户</td></tr>`;
+}
+
+// ---------------- 4. 批量刷新释义和例句 ----------------
+async function loadRefreshTargets() {
+  const s = check();
+  const { count } = await s.from("word_item").select("id", { count: "exact", head: true }).eq("is_deleted", false);
+  $("#refreshTotal").textContent = count || 0;
+}
+$("#btnRefreshWords").addEventListener("click", async () => {
+  const s = check();
+  const libId = $("#refreshLib").value;
+  let q = s.from("word_item").select("id,word").eq("is_deleted", false);
+  if (libId) q = q.eq("word_lib_id", libId);
+  const { data, error } = await q.limit(500);
+  if (error) return toast(error.message, true);
+  const list = data || [];
+  let ok = 0, fail = 0;
+  for (let i = 0; i < list.length; i++) {
+    $("#refreshStatus").textContent = `刷新中 ${i + 1}/${list.length}：${list[i].word}`;
+    $("#refreshBar").firstElementChild.style.width = `${(i + 1) / list.length * 100}%`;
+    try {
+      const fresh = await fetchDictionary(list[i].word);
+      if (!fresh) { fail++; continue; }
+      await s.from("word_item").update({
+        phonetic_us: fresh.phonetic_us, phonetic_uk: fresh.phonetic_uk, pos: fresh.pos,
+        meaning_en: fresh.meaning_en, meaning_zh: fresh.meaning_zh,
+        example_en: fresh.example_en, example_zh: fresh.example_zh,
+        updated_at: new Date().toISOString()
+      }).eq("id", list[i].id);
+      ok++;
+    } catch { fail++; }
+    await sleep(360);
+  }
+  $("#refreshStatus").textContent = `完成：更新 ${ok}，未找到 ${fail}`;
+  toast(`释义例句刷新完成：${ok} 条`);
+});
+
+// ---------------- 5. 同步异常日志 ----------------
+async function loadLogs() {
+  const s = check();
+  const { data, error } = await s.from("sync_error_log").select("*").order("created_at", { ascending: false }).limit(100);
+  if (error) return toast(error.message, true);
+  $("#logTable").innerHTML = (data || []).map(l => `<tr>
+    <td>${escapeHtml(l.created_at.slice(0, 19).replace("T", " "))}</td>
+    <td>${escapeHtml(l.table_name)}</td><td>${escapeHtml(l.operation)}</td>
+    <td class="muted" style="font-size:12px">${escapeHtml((l.device_id || "").slice(0, 10))}</td>
+    <td style="max-width:420px;word-break:break-all;color:var(--danger)">${escapeHtml(l.error_message)}</td>
+  </tr>`).join("") || `<tr><td colspan="5" class="muted">暂无同步异常</td></tr>`;
+}
+
+// ---------------- 6. 阅读短文管理 ----------------
+let articleAuthorId = null;
+async function getArticleAuthorId() {
+  if (articleAuthorId) return articleAuthorId;
+  let resp;
+  try {
+    resp = await fetch(apiUrl("/auth/v1/admin/users?page=1&per_page=1"), {
+      headers: { apikey: cfg.serviceKey, Authorization: "Bearer " + cfg.serviceKey }
+    });
+  } catch (e) {
+    throw new Error("无法连接 Supabase 读取作者账号：" + (e?.message || e));
+  }
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(json.msg || json.message || ("HTTP " + resp.status));
+  articleAuthorId = json.users?.[0]?.id || null;
+  if (!articleAuthorId) throw new Error("尚未找到注册用户，请先在手机 App 注册账号");
+  return articleAuthorId;
+}
+async function loadArticles() {
+  const s = check();
+  const { data, error } = await s.from("reading_article").select("*")
+    .eq("is_saved", false).eq("is_deleted", false).order("created_at", { ascending: false });
+  if (error) return toast("加载短文失败：" + error.message, true);
+  const list = data || [];
+  $("#articleTable").innerHTML = list.map(a => `<tr>
+    <td><b>${escapeHtml(a.title)}</b></td>
+    <td><span class="tag">${escapeHtml(a.level)}</span></td>
+    <td>${(a.content || "").length}</td>
+    <td>${escapeHtml((a.updated_at || "").slice(0, 16).replace("T", " "))}</td>
+    <td>
+      <button class="btn sm" onclick="window.editArticle('${a.id}')">${icon("i-edit")} 编辑</button>
+      <button class="btn sm danger" onclick="window.delArticle('${a.id}','${escapeHtml(a.title)}')">${icon("i-trash")} 删除</button>
+    </td></tr>`).join("") || `<tr><td colspan="5" class="muted">暂无短文，点击右上角「新增短文」发布。</td></tr>`;
+}
+$("#btnNewArticle").addEventListener("click", () => openArticleModal(null));
+window.editArticle = async (id) => {
+  const { data, error } = await check().from("reading_article").select("*").eq("id", id).single();
+  if (error) return toast(error.message, true);
+  openArticleModal(data);
+};
+function openArticleModal(a) {
+  $("#articleModalTitle").textContent = a ? "编辑短文" : "新增短文";
+  $("#articleId").value = a?.id || "";
+  $("#articleTitle").value = a?.title || "";
+  $("#articleLevel").value = a?.level || "cet4";
+  $("#articleContent").value = a?.content || "";
+  $("#articleCoverPath").value = a?.cover_path || "";
+  $("#articleCoverFile").value = "";
+  if (a?.user_id) articleAuthorId = a.user_id; // 编辑时直接复用原作者，少一次接口调用
+  const errEl = $("#articleError");
+  errEl.textContent = ""; errEl.classList.remove("show");
+  $("#modalArticle").classList.add("show");
+}
+$("#btnSaveArticle").addEventListener("click", async () => {
+  const btn = $("#btnSaveArticle");
+  if (btn.disabled) return;
+  const errEl = $("#articleError");
+  const showErr = (msg) => { errEl.textContent = msg; errEl.classList.add("show"); toast(msg, true); };
+  errEl.textContent = ""; errEl.classList.remove("show");
+  try {
+    const s = check();
+    const existingId = $("#articleId").value.trim();
+    const id = existingId || uuid();
+    const title = $("#articleTitle").value.trim();
+    const content = $("#articleContent").value.trim();
+    if (!title) return showErr("请填写标题");
+    if (!content) return showErr("请填写正文");
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = "保存中…";
+    try {
+      let cover = $("#articleCoverPath").value.trim() || null;
+      let coverWarn = "";
+      const file = $("#articleCoverFile").files[0];
+      if (file) {
+        try {
+          const up = await prepareCover(file);
+          const path = `articles/${id}.${up.ext}`;
+          const { error } = await s.storage.from("article-images")
+            .upload(path, up.blob, { upsert: true, contentType: up.contentType, cacheControl: "3600" });
+          if (error) throw new Error(error.message);
+          cover = path;
+        } catch (e) {
+          // 封面是可选字段：上传失败不阻断正文保存，但明确提示
+          coverWarn = e?.message || String(e);
+        }
+      }
+      let authorId;
+      try { authorId = await getArticleAuthorId(); } catch (e) { throw new Error(e?.message || String(e)); }
+      const now = new Date().toISOString();
+      const row = {
+        id, user_id: authorId, title, content, level: $("#articleLevel").value,
+        cover_path: cover, is_saved: false, is_deleted: false, updated_at: now
+      };
+      if (!existingId) row.created_at = now;
+      const { error } = await s.from("reading_article").upsert(row, { onConflict: "id" });
+      if (error) throw new Error(error.message);
+      $("#modalArticle").classList.remove("show");
+      if (coverWarn) toast("正文已保存，但封面上传失败：" + coverWarn, true);
+      else toast("短文已保存，App 同步后即可看到");
+      loadArticles();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  } catch (e) {
+    showErr("保存失败：" + (e?.message || e));
+  }
+});
+window.delArticle = async (id, title) => {
+  if (!confirm(`确认删除短文「${title}」？App 同步后不再显示`)) return;
+  const { error } = await check().from("reading_article")
+    .update({ is_deleted: true, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) return toast(error.message, true);
+  toast("已删除"); loadArticles();
+};
+
+// ---------------- 版本与热更新 ----------------
+async function uploadDist(path, data, contentType) {
+  const { error } = await check().storage.from("app-dist").upload(path, data, { upsert: true, contentType });
+  if (error) throw new Error(error.message);
+}
+async function sha256Hex(buf) {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch (_) { return ""; }
+}
+async function loadReleaseConfig() {
+  const s = check();
+  const cfgRes = await s.storage.from("app-dist").download("config/remote.json");
+  if (!cfgRes.error && cfgRes.data) {
+    let c = {};
+    try { c = JSON.parse(await cfgRes.data.text()); } catch (_) {}
+    $("#rcNotice").value = c.notice || "";
+    $("#rcTip").value = c.study_tip || "";
+    $("#rcNew").value = c.daily_new_default ?? 20;
+    $("#rcReview").value = c.daily_review_default ?? 60;
+    $("#rcReading").checked = c.flags?.reading_tab !== false;
+    $("#rcFavorites").checked = c.flags?.favorites_tab !== false;
+    $("#rcReadingLabel").value = c.labels?.reading || "";
+    $("#rcFavLabel").value = c.labels?.favorites || "";
+  }
+  const verRes = await s.storage.from("app-dist").download("releases/version.json");
+  if (!verRes.error && verRes.data) {
+    let v = {};
+    try { v = JSON.parse(await verRes.data.text()); } catch (_) {}
+    if (v.version_code) $("#relCode").value = v.version_code + 1;
+    $("#relName").value = v.version_name || "1.0.0";
+    $("#relNotes").value = (v.changelog || []).join("\n");
+  }
+}
+$("#btnLoadRemote").addEventListener("click", async () => {
+  try { await loadReleaseConfig(); toast("已读取当前线上配置"); }
+  catch (e) { toast("读取失败：" + (e?.message || e), true); }
+});
+$("#btnPublishConfig").addEventListener("click", async () => {
+  const btn = $("#btnPublishConfig");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const labels = {};
+    const rl = $("#rcReadingLabel").value.trim(), fl = $("#rcFavLabel").value.trim();
+    if (rl) labels.reading = rl;
+    if (fl) labels.favorites = fl;
+    const remote = {
+      version: Date.now(),
+      notice: $("#rcNotice").value.trim() || null,
+      study_tip: $("#rcTip").value.trim() || null,
+      daily_new_default: Math.max(1, Number($("#rcNew").value) || 20),
+      daily_review_default: Math.max(1, Number($("#rcReview").value) || 60),
+      flags: { reading_tab: $("#rcReading").checked, favorites_tab: $("#rcFavorites").checked },
+      labels
+    };
+    await uploadDist("config/remote.json", JSON.stringify(remote, null, 2), "application/json");
+    toast("热更新配置已发布，App 打开或点「检查更新」即生效");
+  } catch (e) { toast("发布失败：" + (e?.message || e), true); }
+  finally { btn.disabled = false; }
+});
+$("#btnPublishRelease").addEventListener("click", async () => {
+  const btn = $("#btnPublishRelease");
+  if (btn.disabled) return;
+  const code = Number($("#relCode").value);
+  const name = $("#relName").value.trim();
+  const file = $("#relApk").files[0];
+  if (!code || code < 2) return toast("请填写大于当前版本的 versionCode", true);
+  if (!name) return toast("请填写 versionName", true);
+  if (!file) return toast("请选择 APK 文件", true);
+  btn.disabled = true;
+  const label = btn.textContent; btn.textContent = "上传中…";
+  try {
+    const path = "releases/lexilight-" + code + ".apk";
+    const buf = await file.arrayBuffer();
+    await uploadDist(path, file, "application/vnd.android.package-archive");
+    const notes = $("#relNotes").value.split("\n").map(s => s.trim()).filter(Boolean);
+    const version = {
+      version_code: code, version_name: name, apk_path: path,
+      size_bytes: file.size, sha256: await sha256Hex(buf),
+      changelog: notes.length ? notes : ["体验优化与问题修复"], min_supported: 1
+    };
+    await uploadDist("releases/version.json", JSON.stringify(version, null, 2), "application/json");
+    toast("版本 v" + name + " (" + code + ") 已发布，App 内即可下载安装");
+  } catch (e) { toast("发布失败：" + (e?.message || e), true); }
+  finally { btn.disabled = false; btn.textContent = label; }
+});
+
+// 关闭弹窗
+$$(".modal-backdrop").forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("show"); }));
+$$("[data-close]").forEach(b => b.addEventListener("click", () => b.closest(".modal-backdrop").classList.remove("show")));
+
+if (PROXY_MODE && !cfg.url) cfg = { ...DEFAULT_CFG, serviceKey: cfg.serviceKey || DEFAULT_CFG.serviceKey };
+if (cfg.url && cfg.serviceKey && connect()) loadLibs();
+else $("#libGrid").innerHTML = '<div class="card muted">请点击左下角「Supabase 配置」填写 Project URL 与旧版 service_role（eyJ 开头）密钥。</div>';
+</script>
+</body>
+</html>

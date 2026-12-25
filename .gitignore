@@ -1,0 +1,29 @@
+# 本机配置 / 密钥（绝不入库）
+admin/local-config.js
+android/local.properties
+.env
+.env.*
+!.env.example
+
+# 构建产物与工具链
+.toolchain/
+*.apk
+*.aab
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/captures/
+android/.idea/
+*.iml
+
+# Python
+__pycache__/
+*.py[cod]
+
+# 会话与系统杂项
+.workbuddy/
+你是资深 And.miora
+*.log
+.DS_Store
+Thumbs.db

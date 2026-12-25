@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">词光 LexiLight</string>
+    <string name="reminder_channel_name">每日背词提醒</string>
+    <string name="reminder_channel_desc">按时提醒你完成今天的单词学习</string>
+    <string name="reminder_title">该背单词啦</string>
+    <string name="reminder_text">今天的目标还差一点点，打开词光继续吧</string>
+</resources>
