@@ -118,11 +118,16 @@ fun SettingsScreen(
         checking = true
         CoroutineScope(Dispatchers.IO).launch {
             val cfgOk = RemoteConfigManager.refreshSuspend(force = true)
-            val available = AppUpdater.check(force = true)
+            val result = AppUpdater.check(force = true)
             launch(Dispatchers.Main) {
                 checking = false
-                if (available != null) showUpdateDialog = true
-                else updateToast = if (cfgOk) "已是最新版本，公告与配置已刷新" else "已是最新版本（配置刷新失败，沿用本地缓存）"
+                when (result) {
+                    is com.lexilight.app.core.UpdateCheckResult.Available -> showUpdateDialog = true
+                    is com.lexilight.app.core.UpdateCheckResult.UpToDate ->
+                        updateToast = if (cfgOk) "已是最新版本，公告与配置已刷新" else "已是最新版本（配置刷新失败，沿用本地缓存）"
+                    is com.lexilight.app.core.UpdateCheckResult.Failed ->
+                        updateToast = "检查更新失败，请检查网络（${result.reason.take(60)}）"
+                }
             }
         }
     }

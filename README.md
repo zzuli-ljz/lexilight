@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Supabase-Auth%20%7C%20PostgREST%20%7C%20Storage-3ECF8E?logo=supabase&logoColor=white" alt="Supabase">
   <img src="https://img.shields.io/badge/Retrofit-2.11.0-2E7D32" alt="Retrofit">
   <img src="https://img.shields.io/badge/Gradle-8.10.2-02303A" alt="Gradle">
-  <img src="https://img.shields.io/badge/release-v1.0.1-1F6F5C" alt="Version">
+  <img src="https://img.shields.io/badge/release-v1.0.5-1F6F5C" alt="Version">
   <img src="https://img.shields.io/badge/license-MIT-0969DA" alt="License">
 </p>
 
@@ -26,10 +26,13 @@
 
 - **五个词库，20,844 个去重词条**：零基础入门 1,987、四级 4,544、六级 3,991、考研 5,047、雅思 5,275。词条带英美音标、分词性释义、双语例句、固定搭配、词形变化、发音外链；零基础全量补了本地 MP3。36 张统一风格插画绑定到 92 个具象词，没有配图的词不显示图框。
 - **百词斩式四选一**：看英选汉 / 看汉选英，答对显示中文、停 1 秒自动过卡，答错 3D 翻转显示全部内容并可「我认识了，继续」跳过；答对过卡后顶部保留上一个词和释义，防止蒙对却不认识。切到新卡片自动朗读，答对/答错各有柔和提示音。
+- **三种题型随时切**：四选一、拼写（看中文 + 音标拼单词，带提示）、例句 / 搭配挖空选词；选项不足时自动退回四选一，不会出现空选项。
+- **四种学习来源**：当前学习词库、自定义词本、收藏夹、首页「易错词重练」。非词库来源直接按来源词开练，不受每日配额和到期时间限制；自定义词本可在词库页新建，手动加词或批量导入时指定加入。
 - **学习队列按实际配额来**：每批最多 20 张，写进 `local_prefs.study_session`，中途退出再进来接着学；新词/复习不够时不硬凑 60。SM-2 间隔重复决定复习时间。
 - **当前学习词库**：切换词库要二次确认，学习、复习、首页统计和进度都限定在这个库里。
+- **阅读查词**：文章内点词查释义，支持本地词形还原（复数/时态/比较级等）与有道公开词典在线兜底；查不到原形时也能给出释义，收藏复用原形词条。正文按状态分色高亮（生词蓝下划线 / 已学灰 / 已收藏橙），文末「本篇生词」列出最多 12 个未学词，可点查或一键加入收藏。
 - **发音三级回退**：自托管 `word-audio` MP3 → 有道 `dictvoice` → 系统 TTS。
-- **其他页面**：首页字典式搜词直达单词详情卡片；「最近学过」单词列表；收藏页；阅读短文（公共短文 + 文章内点词加入生词本 + 收藏副本）；打卡热力图、掌握度分布等图表；全局字号四档（0.9 / 1.0 / 1.12 / 1.25，只缩放 sp 不动 dp）；亮/暗主题；本地提醒。
+- **其他页面**：首页字典式搜词直达单词详情卡片；「最近学过」单词列表；收藏页（可直接背诵收藏词）；收藏短文；打卡热力图、掌握度分布等图表；全局字号四档（0.9 / 1.0 / 1.12 / 1.25，只缩放 sp 不动 dp）；亮/暗主题；本地提醒。
 - **在线更新**：`app-dist` 桶托管 `version.json`、`remote.json` 和 APK。远程配置下发首页公告、学习提示、默认配额、底部 Tab 显隐与文案，改完即生效；APK 更新支持应用内检查、流式下载、SHA-256 校验和直接拉起系统安装。
 - **本地管理后台**：`admin/index.html` 纯静态页面，管词库、单词导入、统计、阅读短文、发布 APK 和热更新配置。
 
@@ -71,7 +74,7 @@ assets/                       词库封面、单词插画与生成网格原图
 
 ### 同步怎么跑
 
-本地 Room 是唯一数据源，所有写操作先落 `sync_state = PENDING`，联网后走 `pushAll()` → 游标回退 2 秒 → 分页 `pullAll()` → 按 `updated_at` 取较新值（LWW），删除用 `is_deleted` 软删传播。推送顺序上 `word_item` 在 `user_word` 之前，避免阅读页新收藏单词时触发外键 409。公共词库、公共单词只读，用户私有表按 `user_id = auth.uid()` 隔离；公共短文按 `is_saved = false` 对所有登录用户开放，同步时全量分页拉取，不依赖游标。
+本地 Room 是唯一数据源，所有写操作先落 `sync_state = PENDING`，联网后走 `pushAll()` → 游标回退 2 秒 → 分页 `pullAll()` → 按 `updated_at` 取较新值（LWW），删除用 `is_deleted` 软删传播。推送顺序上 `word_item` 在 `user_word` 之前，避免阅读页新收藏单词时触发外键 409。公共词库、公共单词只读，用户私有表按 `user_id = auth.uid()` 隔离；公共短文按 `is_saved = false` 对所有登录用户开放，同步时全量分页拉取，不依赖游标。换账号后同步前会自动清理本地残留的其他账号私有数据并重置私有表游标，只推当前登录账号的变更，避免被 RLS 拒绝（403）导致整批失败；同步失败按 5s→10s→20s→40s→60s 指数退避自动重试。
 
 ### 本地跑起来
 
@@ -107,10 +110,13 @@ A personal vocabulary app for adult English learners. Native Android, local-firs
 
 - **Five word lists, 20,844 unique entries**: Beginner 1,987 / CET-4 4,544 / CET-6 3,991 / Postgraduate 5,047 / IELTS 5,275. Each entry carries UK/US IPA, part-of-speech definitions, bilingual examples, collocations, inflections, and a pronunciation link; the entire Beginner list also has self-hosted MP3 audio. 36 illustrations in one consistent style are mapped to 92 concrete words; words without artwork show no image frame.
 - **Four-choice quiz**: recognize meaning from the word or the word from its meaning. Correct answer shows the Chinese meaning for 1 second, then advances; wrong answer flips the card to reveal everything, with an "I know it, skip" action. A pill above the next card keeps the previous word and its meaning in view. Each card is read aloud automatically, with soft confirmation/error tones.
+- **Three question modes**: four-choice, spelling (Chinese prompt + IPA, with hints), and sentence/collocation cloze. When there are not enough distractors it falls back to four-choice instead of rendering empty options.
+- **Four study sources**: the active word list, custom wordbooks, favorites, and a "mistakes review" entry on the home screen. Non-list sources skip daily quotas and due-date filtering; custom wordbooks can be created from the Library tab and assigned during manual entry or bulk import.
 - **Honest daily queue**: batches of up to 20 persisted in `local_prefs.study_session` so quitting mid-session resumes where you left off. No padding the queue to 60 when there are not enough due words. SM-2 schedules reviews.
 - **Active word list**: switching requires confirmation; study, review, and progress are scoped to the selected list.
+- **Reading lookup**: tap any word in an article for its definition, with local lemmatization (plurals, tenses, comparatives) and an online fallback to Youdao's public dictionary JSON; saving reuses the base-form entry. Words are colour-coded by state (new: blue underline, learned: grey, saved: orange), and an "in this article" section lists up to 12 unlearned words with tap-to-look-up and add-all-to-favorites.
 - **Audio fallback chain**: self-hosted `word-audio` MP3 → Youdao `dictvoice` → Android system TTS.
-- **Also included**: dictionary-style search on the home screen that jumps straight to the word card, "recently studied" list, favorites tab, reading articles (public feed + tap-a-word to save + personal saved copies), charts, four global font scales (0.9 / 1.0 / 1.12 / 1.25, sp only so dp layouts never break), light/dark themes, local reminders.
+- **Also included**: dictionary-style search on the home screen that jumps straight to the word card, "recently studied" list, favorites tab (study your saved words directly), saved articles, charts, four global font scales (0.9 / 1.0 / 1.12 / 1.25, sp only so dp layouts never break), light/dark themes, local reminders.
 - **In-app updates**: `app-dist` Storage bucket hosts `version.json`, `remote.json`, and APK builds. Remote config pushes the home notice, study tip, default quotas, and bottom-tab visibility/labels without a reinstall. APK updates support in-app version check, streamed download with progress, SHA-256 verification, and system installer handoff.
 - **Local admin console**: `admin/index.html`, a static page for word lists, word import, stats, reading articles, APK releases, and remote config.
 
@@ -129,7 +135,7 @@ A personal vocabulary app for adult English learners. Native Android, local-firs
 
 ### Sync model
 
-Room is the source of truth. Every write is marked `sync_state = PENDING`, then on connectivity `pushAll()` runs, the sync cursor is rewound by 2 seconds, `pullAll()` pages through remote changes, and conflicts resolve by `updated_at` (last write wins). Deletes propagate as `is_deleted`. `word_item` is pushed before `user_word` so a newly saved word from the reading view never hits a foreign-key 409. Public lists and words are read-only; private tables are isolated by `user_id = auth.uid()`. Public articles (`is_saved = false`) are visible to all signed-in users and pulled in full each sync rather than by cursor.
+Room is the source of truth. Every write is marked `sync_state = PENDING`, then on connectivity `pushAll()` runs, the sync cursor is rewound by 2 seconds, `pullAll()` pages through remote changes, and conflicts resolve by `updated_at` (last write wins). Deletes propagate as `is_deleted`. `word_item` is pushed before `user_word` so a newly saved word from the reading view never hits a foreign-key 409. Public lists and words are read-only; private tables are isolated by `user_id = auth.uid()`. Public articles (`is_saved = false`) are visible to all signed-in users and pulled in full each sync rather than by cursor. On account switch, leftover private rows from other accounts are purged and private-table cursors reset before pushing, and only the current user's changes are uploaded — otherwise an RLS rejection (403) fails the whole batch. Failed syncs retry with exponential backoff (5s → 10s → 20s → 40s → 60s).
 
 ### Setup
 

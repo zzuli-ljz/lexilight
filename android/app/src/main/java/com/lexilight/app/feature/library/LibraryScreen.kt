@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lexilight.app.core.StudyLaunch
 import com.lexilight.app.data.local.CustomWordbookEntity
 import com.lexilight.app.data.local.WordItemEntity
 import com.lexilight.app.data.local.WordLibEntity
@@ -65,6 +67,7 @@ import com.lexilight.app.ui.components.LexiCard
 import com.lexilight.app.ui.components.MasteryBadge
 import com.lexilight.app.ui.components.WordImage
 import com.lexilight.app.ui.icons.LexiIcons
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val DIFFICULTY_LABELS = mapOf(
@@ -73,8 +76,9 @@ private val DIFFICULTY_LABELS = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen() {
+fun LibraryScreen(onStartStudy: () -> Unit) {
     val vm: LibraryViewModel = viewModel()
+    val scope = rememberCoroutineScope()
     val libs by vm.libs.collectAsState(initial = emptyList())
     val books by vm.books.collectAsState(initial = emptyList())
     val progress by vm.progress.collectAsState()
@@ -149,7 +153,11 @@ fun LibraryScreen() {
                     }
                 }
             }
-            items(books, key = { "book_" + it.id }) { book -> CustomBookCard(book) }
+            items(books, key = { "book_" + it.id }) { book ->
+                CustomBookCard(book, onStudy = {
+                    scope.launch { StudyLaunch.start("book:" + book.id); onStartStudy() }
+                })
+            }
             item {
                 Box(
                     Modifier
@@ -179,9 +187,12 @@ fun LibraryScreen() {
     if (showCreateBook) CreateBookSheet(onDismiss = { showCreateBook = false }, onCreate = { name, desc ->
         vm.createBook(name, desc); showCreateBook = false
     })
-    if (showAddWord) AddWordSheet(onDismiss = { showAddWord = false }, onAdd = { w, m, p -> vm.addWord(w, m, p) }, onImport = { text, cb ->
-        vm.importText(text, onDone = cb)
-    })
+    if (showAddWord) AddWordSheet(
+        books = books,
+        onDismiss = { showAddWord = false },
+        onAdd = { w, m, p, bookId -> vm.addWord(w, m, p, bookId) },
+        onImport = { text, bookId, cb -> vm.importText(text, bookId, cb) }
+    )
     detailWord?.let { w -> WordDetailSheet(w, onClose = { detailWord = null }) }
     pendingLib?.let { lib ->
         LexiConfirmDialog(
@@ -261,7 +272,7 @@ private fun LibCard(lib: WordLibEntity, prog: LibProgress?, active: Boolean, onS
 }
 
 @Composable
-private fun CustomBookCard(book: CustomWordbookEntity) {
+private fun CustomBookCard(book: CustomWordbookEntity, onStudy: () -> Unit) {
     val c = LexiColor
     LexiCard {
         if (!book.cover_path.isNullOrBlank()) {
@@ -274,6 +285,8 @@ private fun CustomBookCard(book: CustomWordbookEntity) {
         Text("自定义词本", style = MaterialTheme.typography.labelMedium, color = c.brandSecondary)
         Spacer(Modifier.height(4.dp))
         Text(book.description.ifBlank { "收藏自己的生词" }, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 2)
+        Spacer(Modifier.height(12.dp))
+        LexiButton("背诵", onClick = onStudy, modifier = Modifier.fillMaxWidth(), icon = LexiIcons.Play)
     }
 }
 
@@ -298,19 +311,49 @@ private fun CreateBookSheet(onDismiss: () -> Unit, onCreate: (String, String) ->
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddWordSheet(
+    books: List<CustomWordbookEntity>,
     onDismiss: () -> Unit,
-    onAdd: (String, String, String) -> Unit,
-    onImport: (String, (Int) -> Unit) -> Unit
+    onAdd: (String, String, String, String?) -> Unit,
+    onImport: (String, String?, (Int) -> Unit) -> Unit
 ) {
     var word by remember { mutableStateOf("") }
     var meaning by remember { mutableStateOf("") }
     var phonetic by remember { mutableStateOf("") }
     var paste by remember { mutableStateOf("") }
     var result by remember { mutableStateOf("") }
+    var selectedBookId by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text("添加生词", style = MaterialTheme.typography.titleLarge, color = LexiColor.textPrimary)
             Spacer(Modifier.height(14.dp))
+            if (books.isNotEmpty()) {
+                Text("加入词本", style = MaterialTheme.typography.labelMedium, color = LexiColor.textSecondary)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    Box(
+                        Modifier.clip(CircleShape)
+                            .background(if (selectedBookId == null) LexiColor.brandPrimary else LexiColor.bgSurfaceAlt)
+                            .clickableSelectable { selectedBookId = null }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text("不指定", style = MaterialTheme.typography.labelMedium,
+                            color = if (selectedBookId == null) LexiColor.textOnPrimary else LexiColor.textSecondary)
+                    }
+                    books.forEach { b ->
+                        val selected = selectedBookId == b.id
+                        Box(
+                            Modifier.clip(CircleShape)
+                                .background(if (selected) LexiColor.brandPrimary else LexiColor.bgSurfaceAlt)
+                                .clickableSelectable { selectedBookId = b.id }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(b.name, style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) LexiColor.textOnPrimary else LexiColor.textSecondary, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
             OutlinedTextField(word, { word = it }, label = { Text("单词") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(phonetic, { phonetic = it }, label = { Text("音标（可选）") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
@@ -318,7 +361,7 @@ private fun AddWordSheet(
             OutlinedTextField(meaning, { meaning = it }, label = { Text("中文释义") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
             Spacer(Modifier.height(12.dp))
             LexiButton("保存单词", onClick = {
-                onAdd(word, meaning, phonetic); word = ""; meaning = ""; phonetic = ""; result = "已加入生词本"
+                onAdd(word, meaning, phonetic, selectedBookId); word = ""; meaning = ""; phonetic = ""; result = "已加入生词本"
             }, enabled = word.isNotBlank(), modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(20.dp))
             Text("粘贴批量导入", style = MaterialTheme.typography.titleMedium, color = LexiColor.textPrimary)
@@ -329,7 +372,7 @@ private fun AddWordSheet(
             if (result.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(result, color = LexiColor.success, style = MaterialTheme.typography.labelLarge) }
             Spacer(Modifier.height(12.dp))
             LexiButton("批量导入", onClick = {
-                onImport(paste) { n -> result = "成功导入 $n 个单词" }
+                onImport(paste, selectedBookId) { n -> result = "成功导入 $n 个单词" }
             }, enabled = paste.isNotBlank(), modifier = Modifier.fillMaxWidth())
         }
     }

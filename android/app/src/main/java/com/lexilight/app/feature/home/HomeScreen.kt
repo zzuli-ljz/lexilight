@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,11 +51,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lexilight.app.core.RemoteConfigManager
+import com.lexilight.app.core.StudyLaunch
 import com.lexilight.app.data.local.WordLibEntity
 import com.lexilight.app.data.remote.SupabaseModule
 import com.lexilight.app.theme.LexiColor
 import com.lexilight.app.ui.components.DailyBarChart
 import com.lexilight.app.ui.components.LexiButton
+import com.lexilight.app.ui.components.LexiButtonVariant
 import com.lexilight.app.ui.components.LexiCard
 import com.lexilight.app.ui.components.LexiConfirmDialog
 import com.lexilight.app.ui.components.MasteryBadge
@@ -65,6 +68,7 @@ import com.lexilight.app.ui.components.SyncStatusPill
 import com.lexilight.app.ui.components.WordImage
 import com.lexilight.app.ui.icons.LexiIcons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -82,6 +86,7 @@ fun HomeScreen(onStartStudy: () -> Unit, onOpenWord: (String) -> Unit) {
     val recentWords by vm.recentWords.collectAsState()
     val remoteConfig by RemoteConfigManager.config.collectAsState()
     val c = LexiColor
+    val scope = rememberCoroutineScope()
     val dateText = LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 EEEE"))
     var query by remember { mutableStateOf("") }
     var showLibSheet by remember { mutableStateOf(false) }
@@ -259,7 +264,16 @@ fun HomeScreen(onStartStudy: () -> Unit, onOpenWord: (String) -> Unit) {
                     LexiButton(
                         text = pendingSession ?: "开始学习",
                         icon = LexiIcons.Play,
-                        modifier = Modifier.fillMaxWidth(), onClick = onStartStudy
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { scope.launch { StudyLaunch.start("library"); onStartStudy() } }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LexiButton(
+                        text = "易错词重练",
+                        variant = LexiButtonVariant.SECONDARY,
+                        icon = LexiIcons.Retry,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { scope.launch { StudyLaunch.start("wrong"); onStartStudy() } }
                     )
                 }
                 Spacer(Modifier.height(16.dp))

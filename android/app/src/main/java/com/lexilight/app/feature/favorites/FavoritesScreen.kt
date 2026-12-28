@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,16 +44,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lexilight.app.core.StudyLaunch
 import com.lexilight.app.core.WordAudioPlayer
 import com.lexilight.app.theme.LexiColor
 import com.lexilight.app.ui.components.EmptyState
+import com.lexilight.app.ui.components.LexiButton
+import com.lexilight.app.ui.components.LexiButtonVariant
 import com.lexilight.app.ui.components.WordImage
 import com.lexilight.app.ui.icons.LexiIcons
+import kotlinx.coroutines.launch
 
 /** 收藏单词本：查看、检索、朗读、取消收藏、直达详情 */
 @Composable
-fun FavoritesScreen(onOpenWord: (String) -> Unit) {
+fun FavoritesScreen(onOpenWord: (String) -> Unit, onStartStudy: () -> Unit) {
     val vm: FavoritesViewModel = viewModel()
+    val scope = rememberCoroutineScope()
     val all by vm.favorites.collectAsState()
     val c = LexiColor
     val context = LocalContext.current
@@ -94,6 +100,16 @@ fun FavoritesScreen(onOpenWord: (String) -> Unit) {
                 singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
+            if (all.isNotEmpty()) {
+                LexiButton(
+                    text = "背诵收藏的单词",
+                    onClick = { scope.launch { StudyLaunch.start("favorites"); onStartStudy() } },
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = LexiButtonVariant.SECONDARY,
+                    icon = LexiIcons.Play
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (all.isEmpty()) {
                 EmptyState("还没有收藏的单词", "学习或查词时点右上角星标，就能把词收进这里随时复习", null, null)

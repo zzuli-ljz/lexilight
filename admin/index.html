@@ -899,7 +899,7 @@ $("#btnPublishConfig").addEventListener("click", async () => {
     if (rl) labels.reading = rl;
     if (fl) labels.favorites = fl;
     const remote = {
-      version: Date.now(),
+      version: Math.floor(Date.now() / 1000),
       notice: $("#rcNotice").value.trim() || null,
       study_tip: $("#rcTip").value.trim() || null,
       daily_new_default: Math.max(1, Number($("#rcNew").value) || 20),

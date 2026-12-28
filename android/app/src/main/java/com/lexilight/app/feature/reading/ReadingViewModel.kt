@@ -2,17 +2,61 @@ package com.lexilight.app.feature.reading
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lexilight.app.core.WordLookup
 import com.lexilight.app.core.nowIso
 import com.lexilight.app.data.local.ReadingArticleEntity
 import com.lexilight.app.data.local.SyncState
 import com.lexilight.app.data.local.WordItemEntity
 import com.lexilight.app.data.remote.SupabaseModule
 import com.lexilight.app.domain.sm2.SM2
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** 文章中每个词的掌握状态，用于高亮区分生词 / 已学 / 已收藏 */
+data class ReadingWordStates(
+    val learned: Set<String> = emptySet(),
+    val favorites: Set<String> = emptySet()
+)
 
 class ReadingViewModel : ViewModel() {
     private val db = SupabaseModule.db
     val articles = db.articleDao().observeSaved()
+    private val _wordStates = MutableStateFlow(ReadingWordStates())
+    val wordStates: StateFlow<ReadingWordStates> = _wordStates.asStateFlow()
+
+    init { refreshWordStates() }
+
+    fun refreshWordStates() = viewModelScope.launch {
+        val words = db.wordItemDao().allActive().associateBy { it.id }
+        val records = db.userWordDao().allActive()
+        val learnedSet = mutableSetOf<String>()
+        val favoritesSet = mutableSetOf<String>()
+        records.forEach { r ->
+            val item = words[r.word_item_id] ?: return@forEach
+            val variants = variantsOf(item.word, item.forms_json)
+            if (r.mastery_status != "new") learnedSet += variants
+            if (r.is_favorite) favoritesSet += variants
+        }
+        _wordStates.value = ReadingWordStates(learned = learnedSet, favorites = favoritesSet)
+    }
+
+    /** 已学 / 已收藏状态应覆盖其常见词形，使正文与本篇生词表中的变形词同步高亮 */
+    private fun variantsOf(word: String, formsJson: String?): Set<String> {
+        val out = mutableSetOf(word.lowercase())
+        if (!formsJson.isNullOrBlank()) {
+            try {
+                val arr = org.json.JSONArray(formsJson)
+                for (i in 0 until arr.length()) {
+                    val v = arr.optJSONObject(i)?.optString("value").orEmpty()
+                    if (v.isNotBlank()) out += v.lowercase()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return out
+    }
 
     fun saveArticle(article: ReadingArticleEntity) = viewModelScope.launch {
         val session = SupabaseModule.sessionStore.current() ?: return@launch
@@ -38,38 +82,51 @@ class ReadingViewModel : ViewModel() {
      */
     fun addToWordbook(word: String, wordItemId: String? = null, meaning: String = "", phonetic: String = "") =
         viewModelScope.launch {
-            val session = SupabaseModule.sessionStore.current() ?: return@launch
-            val clean = word.trim()
-            if (clean.isEmpty()) return@launch
-
-            val existingWord = wordItemId?.let { db.wordItemDao().getById(it) }
-                ?: pickExistingWord(session.userId, clean)
-                ?: WordItemEntity(
-                    owner_id = session.userId,
-                    word = clean.lowercase(),
-                    meaning_zh = meaning,
-                    phonetic_us = phonetic,
-                    sync_state = SyncState.PENDING
-                ).also { db.wordItemDao().upsertAll(listOf(it)) }
-
-            val current = db.userWordDao().getByWordItem(existingWord.id)
-            val record = if (current != null) {
-                current.copy(
-                    is_favorite = true,
-                    updated_at = nowIso(),
-                    sync_state = SyncState.PENDING
-                )
-            } else {
-                SM2.newRecord(session.userId, existingWord.id, existingWord.difficulty_level)
-                    .copy(is_favorite = true)
-            }
-            db.userWordDao().upsert(record)
-            SupabaseModule.syncManager.syncNow()
+            addOne(word, wordItemId, meaning, phonetic)
+            refreshWordStates()
         }
 
-    /** 在本地词表里找同名词条：优先公共词条，其次自己的自定义词条 */
-    private suspend fun pickExistingWord(userId: String, word: String): WordItemEntity? {
-        val exact = db.wordItemDao().search(word).filter { it.word.equals(word, ignoreCase = true) }
-        return exact.firstOrNull { it.owner_id == null } ?: exact.firstOrNull { it.owner_id == userId }
+    /** 本篇生词表批量加入收藏，只在最后统一同步一次 */
+    fun addWordsToWordbook(words: List<String>) = viewModelScope.launch {
+        words.forEach { addOne(it, sync = false) }
+        refreshWordStates()
+        SupabaseModule.syncManager.syncNow()
+    }
+
+    private suspend fun addOne(
+        word: String,
+        wordItemId: String? = null,
+        meaning: String = "",
+        phonetic: String = "",
+        sync: Boolean = true
+    ) {
+        val session = SupabaseModule.sessionStore.current() ?: return
+        val clean = word.trim()
+        if (clean.isEmpty()) return
+
+        val localMatch = WordLookup.findLocal(clean)
+        val existingWord = wordItemId?.let { db.wordItemDao().getById(it) }
+            ?: localMatch.first
+            ?: WordItemEntity(
+                owner_id = session.userId,
+                word = localMatch.second ?: clean.lowercase(),
+                meaning_zh = meaning,
+                phonetic_us = phonetic,
+                sync_state = SyncState.PENDING
+            ).also { db.wordItemDao().upsertAll(listOf(it)) }
+
+        val current = db.userWordDao().getByWordItem(existingWord.id)
+        val record = if (current != null) {
+            current.copy(
+                is_favorite = true,
+                updated_at = nowIso(),
+                sync_state = SyncState.PENDING
+            )
+        } else {
+            SM2.newRecord(session.userId, existingWord.id, existingWord.difficulty_level)
+                .copy(is_favorite = true)
+        }
+        db.userWordDao().upsert(record)
+        if (sync) SupabaseModule.syncManager.syncNow()
     }
 }

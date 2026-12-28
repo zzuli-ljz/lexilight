@@ -48,6 +48,13 @@ data class UpdateDownloadState(
     val isError: Boolean = false
 )
 
+/** 检查更新结果：区分「有新版 / 已是最新 / 检查失败」，避免网络异常误报已是最新 */
+sealed interface UpdateCheckResult {
+    data class Available(val release: AppRelease) : UpdateCheckResult
+    data object UpToDate : UpdateCheckResult
+    data class Failed(val reason: String) : UpdateCheckResult
+}
+
 /**
  * App 内下载更新：检查 version.json → 比对 versionCode → 流式下载 APK（含 SHA-256 校验）
  * → FileProvider 调起系统安装器。仅从公共分发桶读取，不注入用户 token。
@@ -83,24 +90,26 @@ object AppUpdater {
         scope.launch { check(force) }
     }
 
-    /** 返回新版本信息（无更新时为 null）；force=true 用于「我的」页手动检查 */
-    suspend fun check(force: Boolean = false): AppRelease? = withContext(Dispatchers.IO) {
-        if (app == null) return@withContext null
+    /** 检查云端版本；force=true 用于「我的」页手动检查 */
+    suspend fun check(force: Boolean = false): UpdateCheckResult = withContext(Dispatchers.IO) {
+        if (app == null) return@withContext UpdateCheckResult.Failed("更新服务未初始化")
         if (!force && System.currentTimeMillis() - lastCheckAt < 10 * 60_000L) {
-            return@withContext _release.value?.takeIf { it.isNewer }
+            return@withContext _release.value?.takeIf { it.isNewer && it.apkPath.isNotBlank() }
+                ?.let { UpdateCheckResult.Available(it) } ?: UpdateCheckResult.UpToDate
         }
         lastCheckAt = System.currentTimeMillis()
         runCatching {
             val url = Config.APP_VERSION_URL + "?t=" + System.currentTimeMillis()
             val req = Request.Builder().url(url).get().build()
             SupabaseModule.downloadClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
+                if (!resp.isSuccessful) return@withContext UpdateCheckResult.Failed("HTTP ${resp.code}")
                 val body = resp.body?.string().orEmpty()
                 val rel = SupabaseModule.json.decodeFromString<AppRelease>(body)
                 _release.value = rel
-                rel.takeIf { it.isNewer && it.apkPath.isNotBlank() }
+                if (rel.isNewer && rel.apkPath.isNotBlank()) UpdateCheckResult.Available(rel)
+                else UpdateCheckResult.UpToDate
             }
-        }.getOrNull()
+        }.getOrElse { UpdateCheckResult.Failed(it.message ?: "网络异常") }
     }
 
     fun download(rel: AppRelease) {

@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import retrofit2.Response
 
@@ -53,6 +54,8 @@ class SyncManager(
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
     private var job: Job? = null
+    private var retryJob: Job? = null
+    private var retryAttempt = 0
     private var lastAutoRunAt = 0L
     private val networkCallback: ConnectivityManager.NetworkCallback
 
@@ -61,6 +64,8 @@ class SyncManager(
         const val PUSH_CHUNK = 200
         const val MAX_PAGES = 30
         const val EPOCH = "1970-01-01T00:00:00.000Z"
+        /** 同步失败后的退避重试间隔：5s → 10s → 20s → 40s → 60s */
+        private val RETRY_DELAYS = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
         val TABLES = listOf(
             "word_lib", "word_item", "user_word", "custom_wordbook",
             "custom_wordbook_item", "reading_article", "study_record"
@@ -71,7 +76,9 @@ class SyncManager(
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                // 网络恢复自动触发增量同步（未登录时 syncNow 会直接返回）
+                // 网络恢复立即重试并重置退避计数（未登录时 syncNow 会直接返回）
+                retryAttempt = 0
+                retryJob?.cancel()
                 syncAuto()
             }
         }
@@ -95,6 +102,7 @@ class SyncManager(
     /** 显式同步入口（登录成功 / 手动刷新 / 数据写入后）；正在同步时忽略重复触发 */
     fun syncNow() {
         if (job?.isActive == true) return
+        retryJob?.cancel()
         lastAutoRunAt = System.currentTimeMillis()
         job = scope.launch {
             _status.value = SyncStatus.Syncing
@@ -105,8 +113,11 @@ class SyncManager(
                     return@launch
                 }
 
-                // 1) Push：先上传本地待同步变更
-                pushAll()
+                // 0) 清理其他账号遗留的私有数据，避免被 RLS 拒绝或混入当前账号统计
+                purgeOtherUsers(session.userId)
+
+                // 1) Push：先上传本地待同步变更（只推当前登录用户的数据）
+                pushAll(session.userId)
 
                 // 2) 游标回退 2 秒，确保 Pull 能取回服务端权威 updated_at（消除设备时钟漂移）
                 rewindCursors()
@@ -115,17 +126,34 @@ class SyncManager(
                 pullAll()
 
                 _status.value = SyncStatus.Success(nowIso())
+                retryAttempt = 0
             } catch (e: SyncException) {
                 logError(e.tableName, e.operation, e.message.orEmpty())
                 _status.value = SyncStatus.Failed(e.message ?: "同步失败")
+                scheduleRetry()
             } catch (e: Exception) {
                 logError("unknown", "sync", e.message ?: "unknown error")
                 _status.value = SyncStatus.Failed(e.message ?: "网络异常，请稍后重试")
+                scheduleRetry()
             }
         }
     }
 
+    /** 失败后按指数退避自动重试，最多 5 次；网络恢复或新的手动同步会重置 */
+    private fun scheduleRetry() {
+        if (retryAttempt >= RETRY_DELAYS.size) return
+        val delayMs = RETRY_DELAYS[retryAttempt++]
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(delayMs)
+            if (sessionStore.current() != null && isOnline()) syncNow()
+        }
+    }
+
     fun cancel() {
+        retryJob?.cancel()
+        retryJob = null
+        retryAttempt = 0
         job?.cancel()
         job = null
         _status.value = SyncStatus.Idle
@@ -133,47 +161,65 @@ class SyncManager(
 
     // ------------------------------ Push ---------------------------------
 
-    private suspend fun pushAll() {
+    /**
+     * 换账号后本地可能残留上一个账号的私有数据：
+     * 这些行若被 Push 会因 RLS（user_id = auth.uid()）被拒导致整批同步失败，
+     * 也会混入当前账号的统计与学习队列。发现残留时一次性清理并重置私有表游标。
+     */
+    private suspend fun purgeOtherUsers(userId: String) {
+        if (db.metaDao().countOtherUserRows(userId) == 0) return
+        db.userWordDao().deleteOtherUsers(userId)
+        db.wordbookItemDao().deleteOtherUsers(userId)
+        db.wordbookDao().deleteOtherUsers(userId)
+        db.articleDao().deleteOtherUserSaved(userId)
+        db.studyRecordDao().deleteOtherUsers(userId)
+        db.syncErrorDao().deleteOtherUsers(userId)
+        db.wordItemDao().deleteOtherOwner(userId)
+        db.metaDao().resetUserCursors()
+        db.metaDao().clearStudyPrefs()
+    }
+
+    private suspend fun pushAll(userId: String) {
         // 先推 word_item（自定义新词），再推 user_word，避免 user_word 引用尚未上传的词条导致外键 409
         pushTable(
             "word_item",
-            loadPending = { db.wordItemDao().pending() },
+            loadPending = { db.wordItemDao().pending().filter { it.owner_id == userId } },
             push = { api.pushWordItem(it) },
             markSynced = { rows -> rows.forEach { db.wordItemDao().setSyncState(it.id, SyncState.SYNCED) } }
         )
         pushTable(
             "user_word",
-            loadPending = { db.userWordDao().pending() },
+            loadPending = { db.userWordDao().pending().filter { it.user_id == userId } },
             push = { api.pushUserWord(it) },
             markSynced = { rows -> rows.forEach { db.userWordDao().setSyncState(it.id, SyncState.SYNCED, it.updated_at) } }
         )
         pushTable(
             "custom_wordbook",
-            loadPending = { db.wordbookDao().pending() },
+            loadPending = { db.wordbookDao().pending().filter { it.user_id == userId } },
             push = { api.pushWordbook(it) },
             markSynced = { rows -> db.wordbookDao().upsertAll(rows.map { it.copy(sync_state = SyncState.SYNCED) }) }
         )
         pushTable(
             "custom_wordbook_item",
-            loadPending = { db.wordbookItemDao().pending() },
+            loadPending = { db.wordbookItemDao().pending().filter { it.user_id == userId } },
             push = { api.pushWordbookItem(it) },
             markSynced = { rows -> db.wordbookItemDao().upsertAll(rows.map { it.copy(sync_state = SyncState.SYNCED) }) }
         )
         pushTable(
             "reading_article",
-            loadPending = { db.articleDao().pending() },
+            loadPending = { db.articleDao().pending().filter { it.user_id == userId } },
             push = { api.pushArticle(it) },
             markSynced = { rows -> db.articleDao().upsertAll(rows.map { it.copy(sync_state = SyncState.SYNCED) }) }
         )
         pushTable(
             "study_record",
-            loadPending = { db.studyRecordDao().pending() },
+            loadPending = { db.studyRecordDao().pending().filter { it.user_id == userId } },
             push = { api.pushStudyRecord(it) },
             markSynced = { rows -> db.studyRecordDao().upsertAll(rows.map { it.copy(sync_state = SyncState.SYNCED) }) }
         )
         // 同步异常日志尽力上传（失败不阻断主流程）
         runCatching {
-            val errors = db.syncErrorDao().pending()
+            val errors = db.syncErrorDao().pending().filter { it.user_id == userId }
             if (errors.isNotEmpty()) {
                 val resp = api.pushSyncError(errors)
                 if (resp.isSuccessful) errors.forEach { db.syncErrorDao().setSyncState(it.id, SyncState.SYNCED) }

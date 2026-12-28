@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lexilight.app.core.ActiveLib
 import com.lexilight.app.core.Config
 import com.lexilight.app.core.RemoteConfigManager
+import com.lexilight.app.core.WordLookup
 import com.lexilight.app.core.nowIso
 import com.lexilight.app.core.todayDate
 import com.lexilight.app.data.local.StudyRecordEntity
@@ -135,14 +136,23 @@ class HomeViewModel : ViewModel() {
 
     fun selectLib(libId: String) = viewModelScope.launch {
         ActiveLib.select(db, libId)
+        com.lexilight.app.core.StudyLaunch.start(db, "library")
     }
 
     fun search(query: String) = viewModelScope.launch {
         val key = query.trim()
-        _searchResults.value = if (key.isBlank()) emptyList()
-        else db.wordItemDao().search(key)
+        if (key.isBlank()) {
+            _searchResults.value = emptyList()
+            return@launch
+        }
+        val hits = db.wordItemDao().search(key)
             .sortedByDescending { it.word.startsWith(key, ignoreCase = true) }
             .distinctBy { it.word.lowercase() }
+        // 模糊结果为空且输入是英文单词时，走本地词形还原命中原形
+        _searchResults.value = if (hits.isEmpty() && key.matches(Regex("^[a-zA-Z']+$"))) {
+            val (lemma, _) = WordLookup.findLocal(key)
+            lemma?.let { listOf(it) } ?: emptyList()
+        } else hits
     }
 
     private fun compute(

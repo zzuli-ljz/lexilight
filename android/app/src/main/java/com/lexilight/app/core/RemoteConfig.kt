@@ -22,7 +22,7 @@ import java.io.File
  */
 @Serializable
 data class RemoteConfig(
-    val version: Int = 1,
+    val version: Long = 1,
     val notice: String? = null,
     @SerialName("study_tip") val studyTip: String? = null,
     @SerialName("daily_new_default") val dailyNewDefault: Int = 20,

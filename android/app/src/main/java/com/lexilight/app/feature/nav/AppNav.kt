@@ -105,8 +105,13 @@ fun AppNav(
                     onOpenWord = { id -> nav.navigate("word_detail/$id") }
                 )
             }
-            composable("library") { LibraryScreen() }
-            composable("favorites") { FavoritesScreen(onOpenWord = { id -> nav.navigate("word_detail/$id") }) }
+            composable("library") { LibraryScreen(onStartStudy = { nav.navigate("study") }) }
+            composable("favorites") {
+                FavoritesScreen(
+                    onOpenWord = { id -> nav.navigate("word_detail/$id") },
+                    onStartStudy = { nav.navigate("study") }
+                )
+            }
             composable("reading") { ReadingScreen() }
             composable("settings") {
                 SettingsScreen(

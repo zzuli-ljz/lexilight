@@ -27,3 +27,7 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# 本地调试截图与 UI dump
+/lexi_shot.png
+/ui.xml

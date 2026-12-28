@@ -34,7 +34,10 @@ class LibraryViewModel : ViewModel() {
     val activeLibId: StateFlow<String?> = db.metaDao().observePref(ActiveLib.KEY)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun selectLib(libId: String) = viewModelScope.launch { ActiveLib.select(db, libId) }
+    fun selectLib(libId: String) = viewModelScope.launch {
+        ActiveLib.select(db, libId)
+        com.lexilight.app.core.StudyLaunch.start(db, "library")
+    }
 
     fun createBook(name: String, description: String, coverPath: String? = null) = viewModelScope.launch {
         val session = SupabaseModule.sessionStore.current() ?: return@launch
@@ -55,7 +58,8 @@ class LibraryViewModel : ViewModel() {
         val session = SupabaseModule.sessionStore.current() ?: return
         val clean = word.trim().lowercase()
         if (clean.isBlank()) return
-        val existing = db.wordItemDao().search(clean).firstOrNull { it.word.equals(clean, ignoreCase = true) && it.owner_id == session.userId }
+        val matches = db.wordItemDao().search(clean).filter { it.word.equals(clean, ignoreCase = true) }
+        val existing = matches.firstOrNull { it.owner_id == session.userId } ?: matches.firstOrNull { it.owner_id == null }
         val item = existing ?: WordItemEntity(
             owner_id = session.userId,
             word = clean,

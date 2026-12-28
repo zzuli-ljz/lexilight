@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -156,7 +157,7 @@ fun StudyScreen(onBack: () -> Unit) {
                     )
                     Text(
                         listOfNotNull(
-                            ui.activeLibName.ifBlank { null },
+                            ui.activeLibName.ifBlank { ui.source.label },
                             if (ui.newCount > 0) "新词 ${ui.newCount}" else null,
                             if (ui.reviewCount > 0) "复习 ${ui.reviewCount}" else null
                         ).joinToString(" · "),
@@ -192,7 +193,29 @@ fun StudyScreen(onBack: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
+            // 练习模式切换：四选一 / 拼写 / 例句填空
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                StudyMode.values().forEach { m ->
+                    val selected = ui.mode == m
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) c.brandPrimary else c.bgSurfaceAlt)
+                            .clickable { vm.switchMode(m) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            m.label, style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) c.textOnPrimary else c.textSecondary, maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
 
             // 上一词快速回看：防止蒙对却不知道上一个词是什么
             AnimatedVisibility(
@@ -250,20 +273,40 @@ fun StudyScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     LexiButton(text = "再练一组", variant = LexiButtonVariant.SECONDARY, onClick = { vm.loadSession(ignoreQuota = true) })
                 }
-                ui.current == null -> EmptyState("今日配额已学完", "想继续巩固的话，可以再练一组，不受每日计划限制", "再练一组", { vm.loadSession(ignoreQuota = true) })
+                ui.current == null -> EmptyState(
+                    ui.emptyReason.ifBlank { "今日配额已学完" },
+                    if (ui.emptyReason.isBlank()) "想继续巩固的话，可以再练一组，不受每日计划限制" else "换个来源或先积累一些单词再回来",
+                    if (ui.emptyReason.isBlank()) "再练一组" else null,
+                    if (ui.emptyReason.isBlank()) ({ vm.loadSession(ignoreQuota = true) }) else null
+                )
                 else -> {
                     val card = ui.current!!
-                    key(card.word.id) {
-                        WordChoiceCard(
-                            card = card,
-                            ui = ui,
-                            speaking = speaking,
-                            modifier = Modifier.weight(1f),
-                            onSpeak = { audio.speakWord(it.audio_path, it.audio_url, it.word) },
-                            onSpeakText = { audio.speakText(it) },
-                            onChoose = { vm.choose(it) },
-                            onContinue = { vm.submit(Sm2Quality.FUZZY) }
-                        )
+                    key(card.word.id + "_" + ui.effectiveMode.name) {
+                        if (ui.effectiveMode == StudyMode.SPELLING) {
+                            WordSpellingCard(
+                                card = card,
+                                ui = ui,
+                                speaking = speaking,
+                                modifier = Modifier.weight(1f),
+                                onSpeak = { audio.speakWord(it.audio_path, it.audio_url, it.word) },
+                                onSpeakText = { audio.speakText(it) },
+                                onInput = { vm.updateSpellingInput(it) },
+                                onHint = { vm.toggleSpellingHint() },
+                                onSubmit = { vm.submitSpelling() },
+                                onContinue = { vm.submit(Sm2Quality.UNKNOWN) }
+                            )
+                        } else {
+                            WordChoiceCard(
+                                card = card,
+                                ui = ui,
+                                speaking = speaking,
+                                modifier = Modifier.weight(1f),
+                                onSpeak = { audio.speakWord(it.audio_path, it.audio_url, it.word) },
+                                onSpeakText = { audio.speakText(it) },
+                                onChoose = { vm.choose(it) },
+                                onContinue = { vm.submit(Sm2Quality.UNKNOWN) }
+                            )
+                        }
                     }
                 }
             }
@@ -331,6 +374,7 @@ private fun WordChoiceCard(
                 ChoiceFace(
                     word = word,
                     ui = ui,
+                    cloze = ui.cloze.takeIf { ui.effectiveMode == StudyMode.CLOZE },
                     speaking = speaking,
                     onSpeak = onSpeak,
                     onChoose = onChoose
@@ -349,7 +393,8 @@ private fun WordChoiceCard(
         Spacer(Modifier.height(14.dp))
         when (state) {
             AnswerState.IDLE -> Text(
-                "选出正确答案 · 答对自动进入下一词",
+                if (ui.effectiveMode == StudyMode.CLOZE) "选出填入空格的单词 · 答对自动进入下一题"
+                else "选出正确答案 · 答对自动进入下一词",
                 style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
@@ -372,6 +417,7 @@ private fun WordChoiceCard(
 private fun ChoiceFace(
     word: WordItemEntity,
     ui: StudyUiState,
+    cloze: ClozePrompt?,
     speaking: Boolean,
     onSpeak: (WordItemEntity) -> Unit,
     onChoose: (String) -> Unit
@@ -382,11 +428,52 @@ private fun ChoiceFace(
     val isMeaningPrompt = ui.promptType == PromptType.WORD_TO_MEANING
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        if (isMeaningPrompt && !word.image_path.isNullOrBlank()) {
+        if (cloze != null) {
+            Text(
+                if (cloze.fromPhrase) "固定搭配填空" else "例句填空",
+                style = MaterialTheme.typography.labelMedium, color = c.brandPrimary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                cloze.sentence,
+                style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            if (cloze.zh.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    cloze.zh, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                shortPromptMeaning(word.meaning_zh),
+                style = MaterialTheme.typography.labelMedium, color = c.brandPrimary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            if (isCorrect) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text("${cloze.answer}  ·  ${word.word}", style = MaterialTheme.typography.titleMedium, color = c.success)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(LexiIcons.Speaker, contentDescription = "朗读", tint = c.success,
+                        modifier = Modifier.size(26.dp).clip(CircleShape).background(c.bgSurfaceAlt).clickable { onSpeak(word) }.padding(4.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "选出填入空格的单词",
+                style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+        } else if (isMeaningPrompt && !word.image_path.isNullOrBlank()) {
             WordImage("word-images", word.image_path, modifier = Modifier.fillMaxWidth().height(156.dp))
             Spacer(Modifier.height(14.dp))
         }
-        if (isMeaningPrompt) {
+        if (cloze == null && isMeaningPrompt) {
             Text(word.word, style = MaterialTheme.typography.displayLarge, color = c.textPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -405,7 +492,7 @@ private fun ChoiceFace(
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                 )
             }
-        } else {
+        } else if (cloze == null) {
             Text(
                 shortPromptMeaning(word.meaning_zh),
                 style = MaterialTheme.typography.headlineMedium, color = c.textPrimary,
@@ -426,12 +513,14 @@ private fun ChoiceFace(
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text(
-            if (isMeaningPrompt) "选出正确的中文意思" else "根据中文选出对应的单词",
-            style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
+        if (cloze == null) {
+            Text(
+                if (isMeaningPrompt) "选出正确的中文意思" else "根据中文选出对应的单词",
+                style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         ui.options.forEachIndexed { index, opt ->
             val selected = ui.selectedText == opt.text
             val answered = ui.answerState != AnswerState.IDLE
@@ -545,6 +634,155 @@ private fun DetailFace(
                     Text("朗读例句", style = MaterialTheme.typography.labelMedium, color = c.brandPrimary)
                 }
             }
+        }
+    }
+}
+
+/** 回忆型拼写练习：看中文 + 音标输入英文，答错翻转查看详情 */
+@Composable
+private fun WordSpellingCard(
+    card: StudyCard,
+    ui: StudyUiState,
+    speaking: Boolean,
+    modifier: Modifier = Modifier,
+    onSpeak: (WordItemEntity) -> Unit,
+    onSpeakText: (String) -> Unit,
+    onInput: (String) -> Unit,
+    onHint: () -> Unit,
+    onSubmit: () -> Unit,
+    onContinue: () -> Unit
+) {
+    val c = LexiColor
+    val rotation = remember { Animatable(0f) }
+    val shake = remember { Animatable(0f) }
+    val entrance = remember { Animatable(0f) }
+    val word = card.word
+    val state = ui.answerState
+
+    LaunchedEffect(word.id) {
+        entrance.snapTo(0f)
+        entrance.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+        rotation.snapTo(0f)
+        shake.snapTo(0f)
+    }
+    LaunchedEffect(state, word.id) {
+        if (state == AnswerState.WRONG) {
+            shake.animateTo(-8f, tween(55))
+            shake.animateTo(8f, tween(75))
+            shake.animateTo(0f, tween(55))
+            delay(160)
+            rotation.animateTo(180f, tween(420, easing = FastOutSlowInEasing))
+        } else {
+            rotation.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+        }
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .graphicsLayer {
+                    rotationY = rotation.value
+                    cameraDistance = 12f * density
+                    translationX = shake.value
+                    alpha = entrance.value
+                    translationY = (1f - entrance.value) * 26f
+                }
+                .shadow(10.dp, RoundedCornerShape(28.dp), ambientColor = c.outline, spotColor = c.outline)
+                .clip(RoundedCornerShape(28.dp))
+                .background(c.bgSurface)
+                .border(1.dp, c.outline.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                .padding(20.dp)
+        ) {
+            if (rotation.value < 90f) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Text("拼写练习", style = MaterialTheme.typography.labelMedium, color = c.brandPrimary,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        shortPromptMeaning(word.meaning_zh),
+                        style = MaterialTheme.typography.headlineMedium, color = c.textPrimary,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                    )
+                    if (word.pos.isNotBlank() && !shortPromptMeaning(word.meaning_zh).startsWith(word.pos)) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(word.pos, style = MaterialTheme.typography.labelMedium, color = c.brandPrimary,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                    val phonetic = word.phonetic_us.ifBlank { word.phonetic_uk }
+                    if (phonetic.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Text(phonetic, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(LexiIcons.Speaker, contentDescription = "朗读", tint = if (speaking) c.brandPrimary else c.textSecondary,
+                                modifier = Modifier.size(28.dp).clip(CircleShape).background(c.bgSurfaceAlt).clickable { onSpeak(word) }.padding(5.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    OutlinedTextField(
+                        value = ui.spellingInput,
+                        onValueChange = onInput,
+                        label = { Text("输入英文单词") },
+                        enabled = state == AnswerState.IDLE,
+                        singleLine = true,
+                        isError = state == AnswerState.WRONG,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (state == AnswerState.IDLE) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            LexiButton("提示", variant = LexiButtonVariant.SECONDARY, onClick = onHint, modifier = Modifier.weight(1f))
+                            LexiButton("提交", onClick = onSubmit, enabled = ui.spellingInput.isNotBlank(), modifier = Modifier.weight(1f))
+                        }
+                        if (ui.spellingHint) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "首字母 ${word.word.take(1)} · 共 ${word.word.length} 个字母",
+                                style = MaterialTheme.typography.labelMedium, color = c.brandPrimary,
+                                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Text(
+                            "正确拼写：${word.word}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (state == AnswerState.CORRECT) c.success else c.danger,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            } else {
+                DetailFace(
+                    word = word,
+                    userWord = card.userWord,
+                    speaking = speaking,
+                    modifier = Modifier.graphicsLayer { rotationY = 180f },
+                    onSpeak = onSpeak,
+                    onSpeakText = onSpeakText
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        when (state) {
+            AnswerState.IDLE -> Text(
+                "根据释义拼出单词 · 答对自动进入下一词",
+                style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            AnswerState.CORRECT -> Row(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(LexiIcons.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("拼写正确", style = MaterialTheme.typography.labelMedium, color = c.success)
+            }
+            AnswerState.WRONG -> LexiButton(
+                text = "我认识了，继续", icon = LexiIcons.ArrowForward,
+                modifier = Modifier.fillMaxWidth(), onClick = onContinue
+            )
         }
     }
 }
