@@ -104,9 +104,20 @@ fun StudyScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { vm.loadSession() }
 
-    // 每切到新单词卡片，自动朗读
-    LaunchedEffect(ui.current?.word?.id) {
-        ui.current?.let { audio.speakWord(it.word.audio_path, it.word.audio_url, it.word.word) }
+    // 只有「看单词选释义」在进入卡片时自动朗读；看释义选词 / 拼写 / 例句填空如果先读出来等于直接泄题
+    val showWordPrompt = ui.effectiveMode == StudyMode.CHOICE && ui.promptType == PromptType.WORD_TO_MEANING
+    LaunchedEffect(ui.current?.word?.id, ui.effectiveMode, ui.promptType) {
+        val w = ui.current?.word
+        if (w != null && ui.answerState == AnswerState.IDLE && showWordPrompt) {
+            audio.speakWord(w.audio_path, w.audio_url, w.word)
+        }
+    }
+    // 作答后（不论是选对还是选错）再朗读单词：看释义选词、拼写、例句填空的发音反馈
+    LaunchedEffect(ui.answerState, ui.current?.word?.id, ui.effectiveMode, ui.promptType) {
+        val w = ui.current?.word
+        if (w != null && ui.answerState != AnswerState.IDLE && !showWordPrompt) {
+            audio.speakWord(w.audio_path, w.audio_url, w.word)
+        }
     }
     // 答对/答错柔和提示音
     LaunchedEffect(ui.answerState, ui.current?.word?.id) {

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lexilight.app.core.LookupResult
-import com.lexilight.app.core.TtsHelper
+import com.lexilight.app.core.WordAudioPlayer
 import com.lexilight.app.core.WordLookup
 import com.lexilight.app.data.local.ReadingArticleEntity
 import com.lexilight.app.theme.LexiColor
@@ -97,8 +97,8 @@ fun ReadingScreen() {
     var active by remember { mutableStateOf<ReadingArticleEntity?>(null) }
     var pickedWord by remember { mutableStateOf<String?>(null) }
     var speaking by remember { mutableStateOf(false) }
-    val tts = remember { TtsHelper(context) { speaking = it } }
-    DisposableEffect(Unit) { onDispose { tts.shutdown() } }
+    val audio = remember { WordAudioPlayer(context) { speaking = it } }
+    DisposableEffect(Unit) { onDispose { audio.shutdown() } }
 
     if (active == null) {
         Column(Modifier.fillMaxSize().background(c.bgCanvas).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -132,7 +132,7 @@ fun ReadingScreen() {
                 Spacer(Modifier.width(10.dp))
                 Text(article.title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
                 Icon(LexiIcons.Speaker, contentDescription = "朗读全文", tint = if (speaking) c.brandPrimary else c.textSecondary,
-                    modifier = Modifier.size(28.dp).clickableClean { tts.speak(article.content) }.padding(4.dp))
+                    modifier = Modifier.size(28.dp).clickableClean { audio.speakText(article.content) }.padding(4.dp))
                 Icon(if (article.is_saved) LexiIcons.BookmarkFilled else LexiIcons.Bookmark,
                     contentDescription = "收藏文章", tint = if (article.is_saved) c.brandPrimary else c.textSecondary,
                     modifier = Modifier.size(28.dp).clickableClean {
@@ -157,14 +157,14 @@ fun ReadingScreen() {
                     onAddAll = { words -> scope.launch { vm.addWordsToWordbook(words) } }
                 )
                 Spacer(Modifier.height(20.dp))
-                FollowReadSection(article.content, onSpeak = { tts.speak(it) })
+                FollowReadSection(article.content, onSpeak = { audio.speakText(it) })
                 Spacer(Modifier.height(32.dp))
             }
         }
     }
 
     pickedWord?.let { w ->
-        WordPopupSheet(word = w, onDismiss = { pickedWord = null }, onSpeak = { tts.speak(w) }, onSaved = {})
+        WordPopupSheet(word = w, onDismiss = { pickedWord = null }, onSpeak = { audio.speakWord(null, null, w) }, onSaved = {})
     }
 }
 

@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
@@ -16,6 +17,7 @@ import kotlin.math.sin
  * - 答错：F4 → D4 柔和下行，低音量提示，不制造挫败感
  */
 object SoundEffects {
+    private const val TAG = "LexiSound"
     private val handler = Handler(Looper.getMainLooper())
     private var current: AudioTrack? = null
 
@@ -51,8 +53,9 @@ object SoundEffects {
                 }
             }
             val track = AudioTrack(
+                // 用媒体流而不是 sonification 流：静音/勿扰/通知音量单独压低时也能响，与单词发音同一音量通道
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
                 AudioFormat.Builder()
@@ -65,14 +68,16 @@ object SoundEffects {
                 AudioManager.AUDIO_SESSION_ID_GENERATE
             )
             track.write(pcm, 0, pcm.size)
-            track.play()
+            track.setVolume(1f)
+            val res = track.play()
             current = track
+            Log.d(TAG, "提示音开始播放 res=$res state=${track.playState}")
             handler.postDelayed({
                 if (current === track) {
                     runCatching { track.stop(); track.release() }
                     current = null
                 }
             }, noteMs.toLong() * notes.size + 120L)
-        }
+        }.onFailure { Log.w(TAG, "提示音播放失败: ${it.message}") }
     }
 }

@@ -24,8 +24,8 @@ android {
         applicationId = "com.lexilight.app"
         minSdk = 29                 // Android 10
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
 
         // 从 android/local.properties 读取（不入库）；禁止在此填 secret/service_role
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
