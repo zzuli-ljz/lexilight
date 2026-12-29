@@ -23,7 +23,6 @@ __pycache__/
 
 # 会话与系统杂项
 .workbuddy/
-你是资深 And.miora
 *.log
 .DS_Store
 Thumbs.db

@@ -68,7 +68,7 @@ android/                      Gradle 工程，minSdk 29
     theme/ ui/                亮暗语义色、字号缩放、组件、自绘图标、图表
 admin/index.html              本地静态管理后台
 admin/start_admin.py          本地同源代理，绕开浏览器 file:// 跨域限制
-scripts/                      词库全量导入、图片与音频上传脚本
+scripts/                      词库全量导入、图片与音频上传、自动配图脚本
 assets/                       词库封面、单词插画与生成网格原图
 ```
 
@@ -93,12 +93,14 @@ assets/                       词库封面、单词插画与生成网格原图
    python scripts/import_all_libs.py --with-covers --images-dir assets/word-images
    python scripts/upload_word_images.py
    ```
+   批量补图（可选，云端词条已有配图则不必重跑）：`scripts/fill_word_images.py` 用 Pixabay 免费图库按名词词性与 tags 匹配抓图，`scripts/fill_abstract_images.py` 先用智谱免费模型把抽象词转成具象搜索词再抓图；两个脚本各自从 `.toolchain/pixabay.key`、`.toolchain/llm.key` 读取密钥（该目录已 gitignore），全程无大模型生图。
 
 ### 已知边界
 
 - 词表来自 `KyleBing/english-vocabulary` 的开源词表，释义/例句经免费词典 API 补充；免费接口没有 SLA，导入脚本带限速和失败跳过。
+- 阅读查词兜底（有道公开词典）、例句与短文在线朗读（百度翻译语音）都依赖第三方免费接口；设备如果既没联网又没装系统 TTS 引擎，就没有发声通道。
 - 跟读是本地词级文本比对，不接付费语音打分。
-- 自用项目，管理后台的 `service_role` 只放本机 `local-config.js`，不要提交或部署。
+- 自用项目，管理后台的 `service_role`、Pixabay / 模型 Key 只放本机 gitignored 文件，不要提交或部署。
 
 ---
 
@@ -154,12 +156,14 @@ Room is the source of truth. Every write is marked `sync_state = PENDING`, then 
    python scripts/import_all_libs.py --with-covers --images-dir assets/word-images
    python scripts/upload_word_images.py
    ```
+   Bulk illustrations (optional; the hosted word lists already have them): `scripts/fill_word_images.py` fetches noun photos from Pixabay and filters by tags, while `scripts/fill_abstract_images.py` first asks Zhipu's free model for concrete visual search terms. Keys live in gitignored `.toolchain/pixabay.key` and `.toolchain/llm.key`; no image generation model is used.
 
 ### Caveats
 
 - Word lists derive from the open-source `KyleBing/english-vocabulary` dataset, enriched through free dictionary APIs with no SLA; the import scripts rate-limit and skip failures.
+- Reading lookup (Youdao public dictionary) and online speech for sentences/articles (Baidu Translate TTS) rely on third-party free endpoints. If a device is offline and has no system TTS engine installed, nothing will be spoken.
 - Pronunciation practice is local word-level text comparison, not paid speech scoring.
-- Personal project: `service_role` stays in gitignored `admin/local-config.js`. Never commit or deploy the admin console.
+- Personal project: `service_role`, Pixabay and model keys stay in gitignored local files. Never commit them or deploy the admin console.
 
 ## License
 
